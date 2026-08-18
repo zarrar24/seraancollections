@@ -1247,6 +1247,20 @@ textarea:focus-visible {
   animation: reviewMessageIn 320ms ease-out both;
 }
 
+.review-fetch-status {
+  max-width: 1180px;
+  margin: -28px auto 24px;
+  color: var(--muted);
+  font-family: Georgia, serif;
+  font-size: 13px;
+  text-align: center;
+  animation: reviewMessageIn 320ms ease-out both;
+}
+
+.review-fetch-status.is-error {
+  color: #7c342d;
+}
+
 .review-card blockquote {
   margin: 28px 0 30px;
   color: #51463e;

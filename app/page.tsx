@@ -84,11 +84,9 @@ const customerNotes: CustomerReview[] = [
     rating: 5,
     content: "A graceful everyday fragrance—balanced, memorable and never overpowering. I would happily order again.",
     name: "Maha S.",
-    city: "Fateh Jang",
+    city: "Lahore",
   },
 ];
-
-const REVIEW_STORAGE_KEY = "seraan-customer-reviews";
 
 const money = (value: number) => `Rs. ${value.toLocaleString("en-PK")}`;
 
@@ -335,6 +333,8 @@ export default function Home() {
   const [liveReviews, setLiveReviews] = useState<CustomerReview[]>([]);
   const [showAllReviews, setShowAllReviews] = useState(false);
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(true);
+  const [reviewLoadError, setReviewLoadError] = useState("");
   const [reviewError, setReviewError] = useState("");
   const [reviewSuccess, setReviewSuccess] = useState("");
   const [headerScrolled, setHeaderScrolled] = useState(false);
@@ -447,19 +447,25 @@ export default function Home() {
       if (cleanContent.length < 20 || cleanContent.length > 500) throw new Error("Your review must be between 20 and 500 characters.");
       if (/(https?:\/\/|www\.)/i.test(cleanContent)) throw new Error("Links are not allowed in reviews.");
 
-      const review: CustomerReview = {
-        id: `customer-${Date.now()}-${crypto.randomUUID()}`,
-        product: reviewProduct,
-        rating: reviewRating,
-        name: cleanName,
-        city: cleanCity,
-        content: cleanContent,
-        createdAt: new Date().toISOString(),
-      };
+      const response = await fetch("/api/reviews", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          product: reviewProduct,
+          rating: reviewRating,
+          name: cleanName,
+          city: cleanCity,
+          content: cleanContent,
+          website: formData.get("website"),
+        }),
+      });
+      const result = (await response.json()) as { review?: CustomerReview; error?: string };
+      if (!response.ok || !result.review) {
+        throw new Error(result.error || "Your review could not be published.");
+      }
 
-      const updatedReviews = [review, ...liveReviews].slice(0, 30);
-      localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(updatedReviews));
-      setLiveReviews(updatedReviews);
+      const review = result.review;
+      setLiveReviews((current) => [review, ...current.filter((item) => item.id !== review.id)].slice(0, 100));
       setReviewSuccess(`Thank you, ${review.name}. Your review is now live.`);
       closeReview();
     } catch (error) {
@@ -526,12 +532,32 @@ export default function Home() {
   }, [searchOpen]);
 
   useEffect(() => {
-    try {
-      const savedReviews = JSON.parse(localStorage.getItem(REVIEW_STORAGE_KEY) ?? "[]") as CustomerReview[];
-      if (Array.isArray(savedReviews)) setLiveReviews(savedReviews.slice(0, 30));
-    } catch {
-      localStorage.removeItem(REVIEW_STORAGE_KEY);
-    }
+    const controller = new AbortController();
+
+    const loadReviews = async () => {
+      setReviewLoading(true);
+      setReviewLoadError("");
+      try {
+        const response = await fetch("/api/reviews", {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const result = (await response.json()) as { reviews?: CustomerReview[]; error?: string };
+        if (!response.ok || !Array.isArray(result.reviews)) {
+          throw new Error(result.error || "Unable to load customer reviews.");
+        }
+        setLiveReviews(result.reviews.slice(0, 100));
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          setReviewLoadError(error instanceof Error ? error.message : "Unable to load customer reviews.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setReviewLoading(false);
+      }
+    };
+
+    void loadReviews();
+    return () => controller.abort();
   }, []);
 
   useEffect(() => () => {
@@ -681,7 +707,7 @@ export default function Home() {
         <div className="story-copy reveal" data-reveal>
           <p className="kicker">THE HOUSE OF SERAAN</p>
           <h2>A scent that lingers,<br /><em>a story that echoes.</em></h2>
-          <p>From Fateh Jang, Seraan Collection creates fragrances for individuality—thoughtful compositions, refined presentation and an impression made to last.</p>
+          <p>Seraan Collection creates distinctive fragrances for men, women and everyone—thoughtful compositions, refined presentation and a memorable trail designed to last.</p>
           <a className="line-button" href="#contact">OUR STORY</a>
         </div>
         <div className="story-image story-image-light reveal" data-reveal><Image src="/products/zaheen.webp" alt="Seraan Zaheen fragrance" fill unoptimized sizes="(max-width: 760px) 100vw, 30vw" /></div>
@@ -702,6 +728,8 @@ export default function Home() {
           <p>Thoughtful service, elegant presentation and fragrances chosen to become part of everyday moments.</p>
         </div>
         {reviewSuccess && <p className="review-success" role="status">{reviewSuccess}</p>}
+        {reviewLoading && <p className="review-fetch-status" role="status">Loading the latest customer reviews…</p>}
+        {reviewLoadError && <p className="review-fetch-status is-error" role="alert">{reviewLoadError}</p>}
         <div className="trust-strip reveal" data-reveal aria-label="Seraan Collection highlights">
           <div><strong>12</strong><span>Signature fragrances</span></div>
           <div><strong>40 &amp; 50</strong><span>ML sizes available</span></div>
@@ -731,13 +759,13 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="contact-section reveal" data-reveal id="contact"><p>PERSONAL SERVICE · FATEH JANG</p><h2>Find the fragrance<br />that feels like you.</h2><a className="icon-link" href={whatsappLink()} target="_blank" rel="noreferrer"><LinkIcon name="whatsapp" /> ORDER ON WHATSAPP</a></section>
+      <section className="contact-section reveal" data-reveal id="contact"><p>NATIONWIDE DELIVERY · PAKISTAN</p><h2>Find the fragrance<br />that feels like you.</h2><a className="icon-link" href={whatsappLink()} target="_blank" rel="noreferrer"><LinkIcon name="whatsapp" /> ORDER ON WHATSAPP</a></section>
 
       <footer className="site-footer">
         <div className="footer-brand"><a className="wordmark" href="#top"><span>SERAAN</span><small>COLLECTION</small></a><p>Timeless fragrances crafted for individuality, confidence and unforgettable presence.</p></div>
         <div className="footer-links">
           <div><h3>COLLECTION</h3><button type="button" onClick={() => chooseFilter("Men")}>Men</button><button type="button" onClick={() => chooseFilter("Women")}>Women</button><button type="button" onClick={() => chooseFilter("Unisex")}>Unisex</button><button type="button" onClick={() => chooseFilter("Best Sellers")}>Best Sellers</button></div>
-          <div><h3>VISIT &amp; CONTACT</h3><p className="footer-icon-row"><LinkIcon name="location" /><span>Park Town (Official)<br />Khour Road, Fateh Jang</span></p><a className="icon-link" href="tel:+923229553835"><LinkIcon name="phone" /><span>0322 9553835</span></a><a className="icon-link" href="mailto:seraancollections@gmail.com"><LinkIcon name="mail" /><span>seraancollections@gmail.com</span></a></div>
+          <div><h3>VISIT &amp; CONTACT</h3><p className="footer-icon-row" data-nosnippet><LinkIcon name="location" /><span>Park Town (Official)<br />Khour Road, Fateh Jang</span></p><a className="icon-link" href="tel:+923229553835"><LinkIcon name="phone" /><span>0322 9553835</span></a><a className="icon-link" href="mailto:seraancollections@gmail.com"><LinkIcon name="mail" /><span>seraancollections@gmail.com</span></a></div>
           <div><h3>FOLLOW</h3><a className="icon-link" href="https://www.instagram.com/seraancollections" target="_blank" rel="noreferrer"><LinkIcon name="instagram" /><span>Instagram</span></a><a className="icon-link" href="https://www.facebook.com/profile.php?id=61593624980150" target="_blank" rel="noreferrer"><LinkIcon name="facebook" /><span>Facebook</span></a><a className="icon-link" href={whatsappLink()} target="_blank" rel="noreferrer"><LinkIcon name="whatsapp" /><span>WhatsApp</span></a></div>
           <div className="footer-legal" aria-label="Store policies"><h3>POLICIES</h3><button type="button" onClick={() => openPolicy("terms")}>Terms &amp; Conditions</button><button type="button" onClick={() => openPolicy("privacy")}>Privacy Policy</button><button type="button" onClick={() => openPolicy("shipping")}>Shipping Policy</button><button type="button" onClick={() => openPolicy("returns")}>Refund &amp; Return Policy</button></div>
         </div>
@@ -817,7 +845,7 @@ export default function Home() {
               <label className="review-consent"><input type="checkbox" required /><span>I understand that this review will be published publicly using my first name and city.</span></label>
               {reviewError && <p className="review-error" role="alert">{reviewError}</p>}
               <button className="review-submit" type="submit" disabled={reviewSubmitting}>{!reviewSubmitting && <LinkIcon name="send" />}{reviewSubmitting ? "PUBLISHING…" : "PUBLISH REVIEW"}</button>
-              <p className="review-form-note">Please share an honest product experience and do not include private information.</p>
+              <p className="review-form-note">Reviews publish immediately for every visitor. Please share an honest experience and do not include private information.</p>
             </form>
           </article>
         </div>
