@@ -1,6 +1,6 @@
-import { neon } from "@neondatabase/serverless";
+import { neon, type NeonQueryFunction } from "@neondatabase/serverless";
 
-let sqlClient: ReturnType<typeof neon> | null = null;
+let sqlClient: NeonQueryFunction<false, false> | null = null;
 
 export function getDatabaseUrl() {
   const databaseUrl =
