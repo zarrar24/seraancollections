@@ -13,3 +13,4 @@ This package contains the latest Seraan Collection website in a standard Next.js
 The package targets Node.js 22 or newer. Product images, responsive styling, policies, search, filters, product details, WhatsApp ordering, review forms, all current icons, and site-wide Google Analytics tracking (`G-Q74H6M4HTN`) are included.
 
 Customer reviews submitted in this standalone Vercel package are saved in the visitor's browser. A shared database is required if reviews must be visible across every visitor and device.
+GitHub deployment enabled
