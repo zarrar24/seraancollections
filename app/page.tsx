@@ -1,0 +1,827 @@
+"use client";
+
+import Image from "next/image";
+import {
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+
+type Category = "Men" | "Women" | "Unisex";
+type Filter = "All" | Category | "Best Sellers";
+type LinkIconName = "instagram" | "facebook" | "mail" | "phone" | "location" | "whatsapp" | "search" | "bag" | "grid" | "eye" | "pen" | "send";
+type PolicyKey = "terms" | "privacy" | "shipping" | "returns";
+
+type Product = {
+  name: string;
+  category: Category;
+  price40: number;
+  price50: number;
+  image: string;
+  description: string;
+  bestSeller?: boolean;
+};
+
+type PolicyDocument = {
+  title: string;
+  summary: string;
+  sections: Array<{
+    heading: string;
+    paragraphs?: string[];
+    bullets?: string[];
+  }>;
+};
+
+type CustomerReview = {
+  id: number | string;
+  product: string;
+  rating: number;
+  name: string;
+  city: string;
+  content: string;
+  createdAt?: string;
+};
+
+const products: Product[] = [
+  { name: "Atish", category: "Men", price40: 3100, price50: 3600, image: "/products/atish.webp", description: "A bold, long-lasting fragrance crafted for those who leave a lasting impression.", bestSeller: true },
+  { name: "Zaheen", category: "Men", price40: 3100, price50: 3600, image: "/products/zaheen.webp", description: "A rich expression of elegance and confidence with a refined character that lasts.", bestSeller: true },
+  { name: "Ciro", category: "Men", price40: 3000, price50: 3500, image: "/products/ciro.webp", description: "Fresh and sophisticated with a smooth finish, made for effortless everyday elegance." },
+  { name: "Vibe", category: "Men", price40: 3000, price50: 3500, image: "/products/vibe.webp", description: "A modern, energetic fragrance that keeps your presence fresh and confident.", bestSeller: true },
+  { name: "Nova", category: "Men", price40: 3000, price50: 3500, image: "/products/nova.webp", description: "A timeless blend of charm and sophistication for those who appreciate quiet luxury." },
+  { name: "Bloom", category: "Women", price40: 3000, price50: 3500, image: "/products/bloom.webp", description: "A delicate floral fragrance that captures the beauty and freshness of flowers in bloom.", bestSeller: true },
+  { name: "Blush", category: "Women", price40: 3000, price50: 3500, image: "/products/blush.webp", description: "Soft, romantic and graceful, with a feminine character made for memorable moments." },
+  { name: "Rooh", category: "Women", price40: 3000, price50: 3500, image: "/products/rooh.webp", description: "A captivating fragrance with elegance and depth, created to leave a beautiful impression." },
+  { name: "Jannat", category: "Women", price40: 2500, price50: 3000, image: "/products/jannat.webp", description: "A luxurious blend of floral and oriental notes inspired by timeless beauty." },
+  { name: "Wish", category: "Unisex", price40: 2500, price50: 3000, image: "/products/wish.webp", description: "Light, refreshing and elegant—a bright fragrance for effortless everyday confidence." },
+  { name: "Victor", category: "Unisex", price40: 3000, price50: 3500, image: "/products/victor.webp", description: "Power and confidence in a distinctive fragrance shaped by elegance and strength.", bestSeller: true },
+  { name: "Atlantis", category: "Unisex", price40: 3000, price50: 3500, image: "/products/atlantis.webp", description: "A refined composition of mystery, timeless confidence and rich golden detail." },
+];
+
+const customerNotes: CustomerReview[] = [
+  {
+    id: "featured-areeba",
+    product: "Bloom",
+    rating: 5,
+    content: "The fragrance feels refined, lasts beautifully and the packaging makes the whole experience feel special.",
+    name: "Areeba K.",
+    city: "Islamabad",
+  },
+  {
+    id: "featured-hassan",
+    product: "Atish",
+    rating: 5,
+    content: "Ordering through WhatsApp was simple, the response was quick and the scent arrived carefully packed.",
+    name: "Hassan R.",
+    city: "Rawalpindi",
+  },
+  {
+    id: "featured-maha",
+    product: "Jannat",
+    rating: 5,
+    content: "A graceful everyday fragrance—balanced, memorable and never overpowering. I would happily order again.",
+    name: "Maha S.",
+    city: "Fateh Jang",
+  },
+];
+
+const REVIEW_STORAGE_KEY = "seraan-customer-reviews";
+
+const money = (value: number) => `Rs. ${value.toLocaleString("en-PK")}`;
+
+const policies: Record<PolicyKey, PolicyDocument> = {
+  terms: {
+    title: "Terms & Conditions",
+    summary: "These terms explain how you may use the Seraan Collection website and how fragrance orders are handled.",
+    sections: [
+      {
+        heading: "Agreement and eligibility",
+        paragraphs: ["By using this website or placing an order with Seraan Collection, you agree to these terms. You must be at least 18 years old, or place the order with the involvement of a parent or legal guardian."],
+      },
+      {
+        heading: "Products, prices and availability",
+        bullets: [
+          "Prices are shown in Pakistani Rupees and may change before an order is confirmed.",
+          "Product images are prepared carefully, but packaging colour and appearance may vary slightly because of lighting, screens or later packaging updates.",
+          "Fragrance preference and perceived longevity are personal and can differ by skin, environment and use.",
+          "All products and sizes remain subject to availability. We may correct an obvious listing or pricing error before accepting an order.",
+        ],
+      },
+      {
+        heading: "Orders and payment",
+        paragraphs: ["A WhatsApp message is an order request, not automatic acceptance. Your order is accepted when Seraan Collection confirms the product, size, price, delivery details and payment method. Please provide complete and accurate contact and delivery information."],
+        bullets: [
+          "An order may be declined or cancelled before dispatch if stock is unavailable, details cannot be verified, or misuse or fraud is reasonably suspected.",
+          "You may request cancellation before dispatch. Once dispatched, the Refund & Return Policy applies.",
+          "Any delivery charge and available payment method will be communicated before confirmation.",
+        ],
+      },
+      {
+        heading: "Safe product use",
+        paragraphs: ["Perfume is for external use only. Avoid contact with eyes, broken skin, heat and open flames. Keep products away from children. Stop use if irritation occurs and seek appropriate medical advice when needed."],
+      },
+      {
+        heading: "Website content and acceptable use",
+        paragraphs: ["The Seraan name, logo, product presentation, photographs, copy and website design belong to Seraan Collection or are used with permission. They may not be copied, resold, altered or used commercially without written permission. You must not misuse the website, attempt unauthorised access, or interfere with its operation."],
+      },
+      {
+        heading: "Responsibility and applicable law",
+        paragraphs: ["We aim to keep the website accurate and available, but cannot promise uninterrupted or error-free access. To the extent permitted by law, Seraan Collection is not responsible for indirect or consequential loss arising from website use. Nothing in these terms limits a customer right that cannot legally be excluded."],
+        bullets: ["These terms are governed by the laws of Pakistan and the applicable laws of Punjab. Please contact us first so we can try to resolve any concern fairly and promptly."],
+      },
+      {
+        heading: "Changes and contact",
+        paragraphs: ["We may update these terms when our products, ordering process or legal obligations change. The date shown on this policy identifies the latest version. Questions may be sent to seraancollections@gmail.com or 0322 9553835."],
+      },
+    ],
+  },
+  privacy: {
+    title: "Privacy Policy",
+    summary: "This policy explains what customer information Seraan Collection receives and how it is used and protected.",
+    sections: [
+      {
+        heading: "Information we receive",
+        bullets: [
+          "Contact and order information such as your name, phone number, email address, delivery address, selected products and order history.",
+          "Review information you choose to publish, including your first name, city, selected fragrance, rating and written feedback.",
+          "Messages and support details you send through WhatsApp, email, Instagram or Facebook.",
+          "Basic technical information made available by the website or hosting service, such as browser type, device information, IP address and pages visited.",
+        ],
+      },
+      {
+        heading: "How we use information",
+        bullets: [
+          "To confirm, prepare, deliver and support your order.",
+          "To respond to questions, returns, complaints and other customer-service requests.",
+          "To protect the website, prevent misuse and improve products and the customer experience.",
+          "To meet record-keeping, tax, legal or regulatory requirements where applicable.",
+          "To send promotional messages only where you have asked for or agreed to them; you may opt out at any time.",
+        ],
+      },
+      {
+        heading: "Sharing your information",
+        paragraphs: ["We do not sell customer information. We may share only the information reasonably needed with delivery companies, payment providers, website and communications providers, professional advisers, or public authorities when required by law. These providers handle information under their own obligations and service terms."],
+      },
+      {
+        heading: "Storage, security and retention",
+        paragraphs: ["We use reasonable organisational and technical safeguards and limit access to people who need the information for store operations. No internet or storage system is completely secure. We keep information only for as long as reasonably needed for orders, support, accounting, fraud prevention and legal requirements, then delete or anonymise it where practical."],
+      },
+      {
+        heading: "Your choices",
+        paragraphs: ["You may ask to access, correct or delete personal information held directly by Seraan Collection by contacting us. Some order records may need to be retained for legitimate business or legal reasons. Third-party services such as WhatsApp, Instagram and Facebook have their own privacy practices."],
+      },
+      {
+        heading: "Cookies, children and updates",
+        paragraphs: ["The website may use essential technical storage needed for security, performance or device-level preferences. It is not directed to children, and we do not knowingly request personal information from children without a parent or guardian. We may update this policy when our practices change."],
+      },
+      {
+        heading: "Contact",
+        paragraphs: ["For a privacy question or request, email seraancollections@gmail.com or call 0322 9553835."],
+      },
+    ],
+  },
+  shipping: {
+    title: "Shipping Policy",
+    summary: "This policy describes how confirmed Seraan Collection orders are prepared and delivered.",
+    sections: [
+      {
+        heading: "Delivery coverage and charges",
+        paragraphs: ["We deliver within Pakistan to locations served by our courier partners. Complimentary standard delivery applies to orders above Rs. 3,000. Any charge for another order or a special delivery request will be communicated before the order is confirmed."],
+      },
+      {
+        heading: "Processing and estimated delivery",
+        bullets: [
+          "Confirmed orders are normally prepared within 1–2 business days, excluding public holidays.",
+          "Estimated delivery is usually 3–7 business days after dispatch. Remote areas may take longer.",
+          "Delivery dates are estimates rather than guarantees and may be affected by weather, holidays, courier disruption, security conditions or other events outside our control.",
+        ],
+      },
+      {
+        heading: "Confirmation and tracking",
+        paragraphs: ["Please check the recipient name, phone number, city and full address before confirming your order. When tracking is available, it will be shared through WhatsApp or another contact method provided with the order."],
+      },
+      {
+        heading: "Delivery attempts and address issues",
+        paragraphs: ["The customer is responsible for providing an accurate, accessible address and responding to courier calls. Re-delivery or address-correction charges caused by incomplete information, an unavailable recipient or a refused parcel may be charged to the customer."],
+      },
+      {
+        heading: "Damaged, missing or incorrect parcels",
+        paragraphs: ["Inspect the parcel as soon as it arrives. If a product is missing, incorrect, leaking or visibly damaged, contact us within 48 hours of delivery and keep the product, packaging and courier label. Clear photographs or a short video may be requested so we can assess and resolve the issue."],
+      },
+      {
+        heading: "Shipping support",
+        paragraphs: ["For delivery help, contact Seraan Collection on WhatsApp or call 0322 9553835, or email seraancollections@gmail.com."],
+      },
+    ],
+  },
+  returns: {
+    title: "Refund & Return Policy",
+    summary: "We want every Seraan order to arrive correctly and in excellent condition. The rules below explain when a return, exchange or refund may be available.",
+    sections: [
+      {
+        heading: "Return window and eligibility",
+        paragraphs: ["You may request a return within 7 days of delivery. To be eligible, the fragrance must be unused, unopened, sealed and in its original undamaged packaging, with proof of purchase."],
+      },
+      {
+        heading: "Items that cannot be returned",
+        bullets: [
+          "Opened, sprayed, tested, used or altered fragrances.",
+          "Items without their original seal, packaging or proof of purchase.",
+          "A return based only on fragrance preference, perceived longevity or a change of mind after the seal has been opened.",
+          "Promotional, clearance or specially arranged items unless they arrive defective, damaged or incorrect.",
+        ],
+      },
+      {
+        heading: "Damaged, leaking or incorrect products",
+        paragraphs: ["Contact us within 48 hours of delivery if an item arrives damaged, leaking, defective or different from the confirmed order. Keep all packaging and provide clear photos or video. If the claim is accepted, we will arrange an appropriate replacement, exchange or refund."],
+      },
+      {
+        heading: "How to request a return",
+        bullets: [
+          "Message 0322 9553835 or email seraancollections@gmail.com with your name, order details, reason and supporting images where relevant.",
+          "Wait for approval and return instructions before sending anything. Unauthorised or cash-on-delivery returns may be refused.",
+          "Pack the item securely. The customer normally pays return delivery for an approved change-of-mind return; Seraan Collection will cover reasonable return delivery when we sent an incorrect or verified defective item.",
+        ],
+      },
+      {
+        heading: "Inspection, exchanges and refunds",
+        paragraphs: ["Returned items are inspected after arrival. If approved, an exchange or refund will normally be processed within 7–10 business days using the original or another agreed payment method. Financial providers may require additional time to post the amount. Original delivery charges are not refundable unless the return resulted from our error or a verified defect."],
+      },
+      {
+        heading: "Fair treatment",
+        paragraphs: ["We may refuse a return that does not meet this policy, but nothing here removes a customer right that applies under law. Contact us if you believe an exceptional circumstance should be reviewed."],
+      },
+    ],
+  },
+};
+
+function LinkIcon({ name }: { name: LinkIconName }) {
+  const common = {
+    className: "link-icon",
+    viewBox: "0 0 24 24",
+    "aria-hidden": true,
+    focusable: false,
+  } as const;
+
+  if (name === "search") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="10.8" cy="10.8" r="6.3" /><path d="m15.5 15.5 4.2 4.2" /></svg>;
+  }
+
+  if (name === "bag") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M6.2 8.3h11.6l1 12H5.2l1-12Z" /><path d="M9 8.3V6.5a3 3 0 0 1 6 0v1.8" /></svg>;
+  }
+
+  if (name === "grid") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.6"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1" /><rect x="14" y="3.5" width="6.5" height="6.5" rx="1" /><rect x="3.5" y="14" width="6.5" height="6.5" rx="1" /><rect x="14" y="14" width="6.5" height="6.5" rx="1" /></svg>;
+  }
+
+  if (name === "eye") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" /><circle cx="12" cy="12" r="2.8" /></svg>;
+  }
+
+  if (name === "pen") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h4l11-11-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4M4 20l4-4" /></svg>;
+  }
+
+  if (name === "send") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="m21 3-7.4 18-3.1-7.5L3 10.4 21 3Z" /><path d="m10.5 13.5 5-5" /></svg>;
+  }
+
+  if (name === "facebook") {
+    return <svg {...common} fill="currentColor"><path d="M13.55 21v-8.12h2.73l.41-3.17h-3.14V7.68c0-.92.26-1.55 1.58-1.55h1.68V3.3c-.29-.04-1.29-.12-2.45-.12-2.42 0-4.08 1.48-4.08 4.2v2.33H7.55v3.17h2.73V21h3.27Z" /></svg>;
+  }
+
+  if (name === "instagram") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.4" cy="6.7" r="1" fill="currentColor" stroke="none" /></svg>;
+  }
+
+  if (name === "mail") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></svg>;
+  }
+
+  if (name === "phone") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 3.5 11 7.8 8.9 9.9a15 15 0 0 0 5.2 5.2l2.1-2.1 4.3 2.5-.8 3.3a2.7 2.7 0 0 1-2.7 2.1C9.3 20.2 3.8 14.7 3.1 7a2.7 2.7 0 0 1 2.1-2.7l3.3-.8Z" /></svg>;
+  }
+
+  if (name === "location") {
+    return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></svg>;
+  }
+
+  return <svg {...common} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M20.5 11.5a8.5 8.5 0 0 1-12.6 7.45L3 20.5l1.55-4.7A8.5 8.5 0 1 1 20.5 11.5Z" /><path d="M8.4 7.8c.5 3.8 2.4 5.7 6.2 6.3l1.2-1.5 2.2 1.1c-.2 1.5-1.1 2.3-2.7 2.3-4.4-.4-7.2-3.2-7.6-7.6 0-1.5.8-2.4 2.3-2.6l1.1 2.2-1.5 1.2" /></svg>;
+}
+
+export default function Home() {
+  const [filter, setFilter] = useState<Filter>("All");
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [showAllProducts, setShowAllProducts] = useState(false);
+  const [active, setActive] = useState<Product | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedSize, setSelectedSize] = useState<40 | 50>(50);
+  const [quantity, setQuantity] = useState(1);
+  const [activePolicy, setActivePolicy] = useState<PolicyKey | null>(null);
+  const [policyOpen, setPolicyOpen] = useState(false);
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [reviewProduct, setReviewProduct] = useState("");
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewName, setReviewName] = useState("");
+  const [reviewCity, setReviewCity] = useState("");
+  const [reviewText, setReviewText] = useState("");
+  const [liveReviews, setLiveReviews] = useState<CustomerReview[]>([]);
+  const [showAllReviews, setShowAllReviews] = useState(false);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSuccess, setReviewSuccess] = useState("");
+  const [headerScrolled, setHeaderScrolled] = useState(false);
+  const heroVisualRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const policyCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const reviewCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const policyCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reviewCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const visibleProducts = useMemo(() => {
+    const normalizedQuery = query.trim().toLowerCase();
+    return products.filter((product) => {
+      const matchesFilter = filter === "All" ? true : filter === "Best Sellers" ? product.bestSeller : product.category === filter;
+      const matchesSearch = !normalizedQuery || product.name.toLowerCase().includes(normalizedQuery) || product.category.toLowerCase().includes(normalizedQuery);
+      return matchesFilter && matchesSearch;
+    });
+  }, [filter, query]);
+
+  const displayedProducts = showAllProducts ? visibleProducts : visibleProducts.slice(0, 4);
+  const displayedReviews = [...liveReviews, ...customerNotes];
+  const visibleReviews = showAllReviews ? displayedReviews : displayedReviews.slice(0, 6);
+  const selectedUnitPrice = active ? (selectedSize === 40 ? active.price40 : active.price50) : 0;
+
+  const whatsappLink = (product?: Product, size: 40 | 50 = 50, itemQuantity = 1) => {
+    const message = product
+      ? `Assalam-o-Alaikum, I want to order ${itemQuantity} × Seraan ${product.name} ${size}ml. Total: ${money((size === 40 ? product.price40 : product.price50) * itemQuantity)}.`
+      : "Assalam-o-Alaikum, I would like to place an order from Seraan Collection.";
+    return `https://wa.me/923229553835?text=${encodeURIComponent(message)}`;
+  };
+
+  const closeModal = useCallback(() => {
+    if (!active) return;
+    setModalOpen(false);
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = setTimeout(() => {
+      setActive(null);
+      previousFocusRef.current?.focus();
+    }, 300);
+  }, [active]);
+
+  const openModal = (product: Product) => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSelectedSize(50);
+    setQuantity(1);
+    setActive(product);
+    setModalOpen(true);
+  };
+
+  const closePolicy = useCallback(() => {
+    if (!activePolicy) return;
+    setPolicyOpen(false);
+    if (policyCloseTimerRef.current) clearTimeout(policyCloseTimerRef.current);
+    policyCloseTimerRef.current = setTimeout(() => {
+      setActivePolicy(null);
+      previousFocusRef.current?.focus();
+    }, 300);
+  }, [activePolicy]);
+
+  const openPolicy = (policy: PolicyKey) => {
+    if (policyCloseTimerRef.current) clearTimeout(policyCloseTimerRef.current);
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setActivePolicy(policy);
+    setPolicyOpen(true);
+  };
+
+  const closeReview = useCallback(() => {
+    if (!reviewOpen) return;
+    setReviewModalOpen(false);
+    if (reviewCloseTimerRef.current) clearTimeout(reviewCloseTimerRef.current);
+    reviewCloseTimerRef.current = setTimeout(() => {
+      setReviewOpen(false);
+      previousFocusRef.current?.focus();
+    }, 300);
+  }, [reviewOpen]);
+
+  const openReview = () => {
+    if (reviewCloseTimerRef.current) clearTimeout(reviewCloseTimerRef.current);
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setReviewProduct("");
+    setReviewRating(5);
+    setReviewName("");
+    setReviewCity("");
+    setReviewText("");
+    setReviewError("");
+    setReviewOpen(true);
+    setReviewModalOpen(true);
+  };
+
+  const submitReview = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setReviewSubmitting(true);
+    setReviewError("");
+
+    try {
+      const formData = new FormData(event.currentTarget);
+      if (formData.get("website")) return;
+
+      const cleanName = reviewName.replace(/\s+/g, " ").trim();
+      const cleanCity = reviewCity.replace(/\s+/g, " ").trim();
+      const cleanContent = reviewText.replace(/\s+/g, " ").trim();
+
+      if (!products.some((product) => product.name === reviewProduct)) throw new Error("Please select a valid fragrance.");
+      if (cleanName.length < 2 || cleanName.length > 40) throw new Error("Please enter a name between 2 and 40 characters.");
+      if (cleanCity.length > 50) throw new Error("City must be 50 characters or fewer.");
+      if (cleanContent.length < 20 || cleanContent.length > 500) throw new Error("Your review must be between 20 and 500 characters.");
+      if (/(https?:\/\/|www\.)/i.test(cleanContent)) throw new Error("Links are not allowed in reviews.");
+
+      const review: CustomerReview = {
+        id: `customer-${Date.now()}-${crypto.randomUUID()}`,
+        product: reviewProduct,
+        rating: reviewRating,
+        name: cleanName,
+        city: cleanCity,
+        content: cleanContent,
+        createdAt: new Date().toISOString(),
+      };
+
+      const updatedReviews = [review, ...liveReviews].slice(0, 30);
+      localStorage.setItem(REVIEW_STORAGE_KEY, JSON.stringify(updatedReviews));
+      setLiveReviews(updatedReviews);
+      setReviewSuccess(`Thank you, ${review.name}. Your review is now live.`);
+      closeReview();
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : "Your review could not be published.");
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  const chooseFilter = (nextFilter: Filter) => {
+    setFilter(nextFilter);
+    setQuery("");
+    setShowAllProducts(false);
+    document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const trapModalFocus = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])"));
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (!first || !last) return;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  useEffect(() => {
+    document.body.classList.toggle("modal-open", Boolean(active || activePolicy || reviewOpen));
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        closeModal();
+        closePolicy();
+        closeReview();
+        setMenuOpen(false);
+        setSearchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.classList.remove("modal-open");
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [active, activePolicy, closeModal, closePolicy, closeReview, reviewOpen]);
+
+  useEffect(() => {
+    if (modalOpen) closeButtonRef.current?.focus();
+  }, [modalOpen]);
+
+  useEffect(() => {
+    if (policyOpen) policyCloseButtonRef.current?.focus();
+  }, [policyOpen]);
+
+  useEffect(() => {
+    if (reviewModalOpen) reviewCloseButtonRef.current?.focus();
+  }, [reviewModalOpen]);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
+
+  useEffect(() => {
+    try {
+      const savedReviews = JSON.parse(localStorage.getItem(REVIEW_STORAGE_KEY) ?? "[]") as CustomerReview[];
+      if (Array.isArray(savedReviews)) setLiveReviews(savedReviews.slice(0, 30));
+    } catch {
+      localStorage.removeItem(REVIEW_STORAGE_KEY);
+    }
+  }, []);
+
+  useEffect(() => () => {
+    if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    if (policyCloseTimerRef.current) clearTimeout(policyCloseTimerRef.current);
+    if (reviewCloseTimerRef.current) clearTimeout(reviewCloseTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let frame = 0;
+    const update = () => {
+      setHeaderScrolled(window.scrollY > 18);
+      if (!reducedMotion && heroVisualRef.current) {
+        heroVisualRef.current.style.setProperty("--hero-shift", `${Math.min(window.scrollY * 0.045, 26)}px`);
+      }
+      frame = 0;
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  useEffect(() => {
+    const elements = document.querySelectorAll<HTMLElement>("[data-reveal]:not(.is-visible)");
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      elements.forEach((element) => element.classList.add("is-visible"));
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("is-visible");
+          observer.unobserve(entry.target);
+        }
+      }),
+      { threshold: 0.12, rootMargin: "0px 0px -40px" },
+    );
+    elements.forEach((element) => observer.observe(element));
+    return () => observer.disconnect();
+  }, [filter, query, displayedProducts.length, liveReviews.length, showAllReviews]);
+
+  return (
+    <main id="top">
+      <div className="announcement">COMPLIMENTARY DELIVERY ON ORDERS ABOVE RS. 3,000</div>
+
+      <header className={headerScrolled ? "site-header scrolled" : "site-header"}>
+        <a className="wordmark" href="#top" aria-label="Seraan Collection home"><span>SERAAN</span><small>COLLECTION</small></a>
+        <button className="menu-button" type="button" aria-label={menuOpen ? "Close navigation" : "Open navigation"} aria-expanded={menuOpen} onClick={() => { setMenuOpen((current) => !current); setSearchOpen(false); }}><span /><span /></button>
+        <nav className={menuOpen ? "main-nav open" : "main-nav"} aria-label="Main navigation">
+          <a href="#top" onClick={() => setMenuOpen(false)}>HOME</a>
+          <a href="#collection" onClick={() => setMenuOpen(false)}>THE COLLECTION</a>
+          <a href="#signature" onClick={() => setMenuOpen(false)}>THE SIGNATURE</a>
+          <a href="#story" onClick={() => setMenuOpen(false)}>OUR STORY</a>
+          <a href="#promise" onClick={() => setMenuOpen(false)}>THE PROMISE</a>
+        </nav>
+        <div className="header-actions">
+          <button className="text-action" type="button" aria-expanded={searchOpen} onClick={() => { setSearchOpen((current) => !current); setMenuOpen(false); }}><LinkIcon name="search" /> SEARCH</button>
+          <a className="order-link" href={whatsappLink()} target="_blank" rel="noreferrer"><LinkIcon name="bag" /> SHOP NOW</a>
+        </div>
+      </header>
+
+      <div className={searchOpen ? "search-panel open" : "search-panel"} aria-hidden={!searchOpen}>
+        <label htmlFor="site-search">Find your fragrance</label>
+        <div className="search-field"><input ref={searchInputRef} id="site-search" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setFilter("All"); setShowAllProducts(false); }} placeholder="Search Atish, Bloom, Victor…" tabIndex={searchOpen ? 0 : -1} /></div>
+        <a href="#collection" tabIndex={searchOpen ? 0 : -1} onClick={() => setSearchOpen(false)}>VIEW RESULTS</a>
+      </div>
+
+      <section className="editorial-hero" aria-labelledby="hero-title">
+        <div className="hero-ghost" aria-hidden="true">SERAAN</div>
+        <div className="hero-copy">
+          <p className="kicker hero-enter">THE SIGNATURE COLLECTION · 2026</p>
+          <h1 className="hero-enter" id="hero-title">Victor</h1>
+          <p className="hero-tagline hero-enter">Power, captured<br />in a bottle.</p>
+          <div className="hero-price hero-enter"><strong>{money(3000)}</strong><span>40 ML · EAU DE PARFUM</span></div>
+          <div className="hero-actions hero-enter"><button type="button" onClick={() => openModal(products[10])}>DISCOVER VICTOR</button><a href="#collection">EXPLORE ALL</a></div>
+        </div>
+        <div className="hero-visual" ref={heroVisualRef}>
+          <Image
+            src="/products/victor.webp"
+            alt="Seraan Victor Eau de Parfum"
+            fill
+            priority
+            unoptimized
+            sizes="(max-width: 820px) 100vw, 62vw"
+            style={{ objectFit: "contain", objectPosition: "center" }}
+          />
+        </div>
+        <div className="hero-edition"><span>01</span><p>POWER &amp; CONFIDENCE<br />A SERAAN SIGNATURE</p></div>
+      </section>
+
+      <section className="fragrance-intro" id="signature">
+        <div className="intro-visual reveal" data-reveal><Image src="/products/bloom.webp" alt="Seraan Bloom surrounded by soft flowers" fill unoptimized sizes="(max-width: 760px) 100vw, 50vw" /></div>
+        <div className="intro-copy reveal" data-reveal>
+          <p className="kicker">THE FRAGRANCE</p>
+          <h2>Bold. Feminine.<br /><em>Fearless.</em></h2>
+          <p>A graceful expression of confidence, Bloom brings a soft floral presence to moments that deserve to be remembered.</p>
+          <button type="button" className="line-button" onClick={() => openModal(products[5])}>DISCOVER BLOOM</button>
+        </div>
+      </section>
+
+      <section className="collection-section" id="collection">
+        <div className="collection-ghost" aria-hidden="true">COLLECTION</div>
+        <div className="section-heading reveal" data-reveal><p className="kicker">THE SERAAN EDIT</p><h2>Find your signature</h2><span>Twelve distinctive fragrances. One unforgettable collection.</span></div>
+        <div className="filter-row reveal" data-reveal aria-label="Filter products">
+          {(["All", "Men", "Women", "Unisex", "Best Sellers"] as Filter[]).map((item) => (
+            <button type="button" key={item} className={filter === item ? "active" : ""} aria-pressed={filter === item} onClick={() => { setFilter(item); setShowAllProducts(false); }}>{item}</button>
+          ))}
+        </div>
+        <p className="sr-only" role="status">{displayedProducts.length} of {visibleProducts.length} fragrance{visibleProducts.length === 1 ? "" : "s"} shown.</p>
+        <div className="product-grid" id="product-grid" key={`${filter}-${query}-${showAllProducts ? "all" : "preview"}`}>
+          {displayedProducts.map((product, index) => (
+            <article className="product-card reveal" data-reveal style={{ "--delay": `${Math.min(index * 45, 225)}ms` } as CSSProperties} key={product.name}>
+              <button type="button" className="product-visual" onClick={() => openModal(product)} aria-label={`View ${product.name} details`}>
+                <Image src={product.image} alt={`Seraan ${product.name} perfume bottle`} fill unoptimized sizes="(max-width: 620px) 100vw, (max-width: 860px) 50vw, (max-width: 1120px) 33vw, 25vw" />
+                <span className="product-index">{String(index + 1).padStart(2, "0")}</span>
+                <span className="product-category">{product.category}</span>
+                <span className="quick-view">VIEW THE FRAGRANCE</span>
+              </button>
+              <div className="product-copy"><div><h3>{product.name}</h3><p>EAU DE PARFUM · {product.category.toUpperCase()}</p></div><span>FROM {money(product.price40)}</span></div>
+            </article>
+          ))}
+        </div>
+        {!showAllProducts && visibleProducts.length > 4 && <div className="show-all-row"><button type="button" className="line-button show-all-button" aria-controls="product-grid" onClick={() => setShowAllProducts(true)}><LinkIcon name="grid" /> SHOW ALL PRODUCTS</button></div>}
+        {visibleProducts.length === 0 && <p className="empty-state" role="status">No fragrance matches your search.</p>}
+        {(filter !== "All" || query) && <button type="button" className="line-button reset-button" onClick={() => { setFilter("All"); setQuery(""); setShowAllProducts(false); }}>VIEW THE COMPLETE COLLECTION</button>}
+      </section>
+
+      <section className="composition-section" aria-labelledby="composition-title">
+        <div className="composition-title reveal" data-reveal><p className="kicker">THREE LAYERS. ONE SIGNATURE.</p><h2 id="composition-title">The art of<br />presence</h2></div>
+        <div className="composition-visual reveal" data-reveal><Image src="/products/victor.webp" alt="Seraan Victor signature fragrance" fill unoptimized sizes="(max-width: 760px) 100vw, 38vw" /></div>
+        <div className="composition-notes">
+          <article className="reveal" data-reveal style={{ "--delay": "40ms" } as CSSProperties}><strong>01</strong><div><h3>First Impression</h3><p>A confident opening that commands attention.</p></div></article>
+          <article className="reveal" data-reveal style={{ "--delay": "100ms" } as CSSProperties}><strong>02</strong><div><h3>The Character</h3><p>Refined depth, balanced with quiet elegance.</p></div></article>
+          <article className="reveal" data-reveal style={{ "--delay": "160ms" } as CSSProperties}><strong>03</strong><div><h3>The Trail</h3><p>A memorable finish designed to linger.</p></div></article>
+        </div>
+      </section>
+
+      <section className="story-section" id="story">
+        <div className="story-image story-image-dark reveal" data-reveal><Image src="/products/atish.webp" alt="Seraan Atish in a dark botanical setting" fill unoptimized sizes="(max-width: 760px) 100vw, 33vw" /></div>
+        <div className="story-copy reveal" data-reveal>
+          <p className="kicker">THE HOUSE OF SERAAN</p>
+          <h2>A scent that lingers,<br /><em>a story that echoes.</em></h2>
+          <p>From Fateh Jang, Seraan Collection creates fragrances for individuality—thoughtful compositions, refined presentation and an impression made to last.</p>
+          <a className="line-button" href="#contact">OUR STORY</a>
+        </div>
+        <div className="story-image story-image-light reveal" data-reveal><Image src="/products/zaheen.webp" alt="Seraan Zaheen fragrance" fill unoptimized sizes="(max-width: 760px) 100vw, 30vw" /></div>
+      </section>
+
+      <section className="promise-section" id="promise">
+        <div className="promise-heading reveal" data-reveal><p className="kicker">THE SERAAN PROMISE</p><h2>Elegance in every drop.</h2></div>
+        <div className="promise-grid">
+          <article className="reveal" data-reveal style={{ "--delay": "0ms" } as CSSProperties}><span>✦</span><h3>Premium Quality</h3><p>Carefully considered fragrances with an elegant character and refined presentation.</p></article>
+          <article className="reveal" data-reveal style={{ "--delay": "70ms" } as CSSProperties}><span>◷</span><h3>Long Lasting</h3><p>Designed to remain beautifully present from the first impression to the final trail.</p></article>
+          <article className="reveal" data-reveal style={{ "--delay": "140ms" } as CSSProperties}><span>◇</span><h3>Personal Service</h3><p>Direct assistance, secure packaging and simple ordering through WhatsApp.</p></article>
+        </div>
+      </section>
+
+      <section className="reviews-section" id="reviews" aria-labelledby="reviews-title">
+        <div className="reviews-heading reveal" data-reveal>
+          <div><p className="kicker">CUSTOMER NOTES</p><h2 id="reviews-title">Worn. Remembered.<br /><em>Shared.</em></h2></div>
+          <p>Thoughtful service, elegant presentation and fragrances chosen to become part of everyday moments.</p>
+        </div>
+        {reviewSuccess && <p className="review-success" role="status">{reviewSuccess}</p>}
+        <div className="trust-strip reveal" data-reveal aria-label="Seraan Collection highlights">
+          <div><strong>12</strong><span>Signature fragrances</span></div>
+          <div><strong>40 &amp; 50</strong><span>ML sizes available</span></div>
+          <div><strong>Direct</strong><span>WhatsApp assistance</span></div>
+          <div><strong>Pakistan</strong><span>Nationwide delivery</span></div>
+        </div>
+        <p className="sr-only" role="status">Showing {visibleReviews.length} of {displayedReviews.length} customer reviews.</p>
+        <div className="reviews-grid" id="reviews-grid">
+          {visibleReviews.map((review, index) => (
+            <article className="review-card reveal" data-reveal style={{ "--delay": `${Math.min(index * 70, 210)}ms` } as CSSProperties} key={review.id}>
+              <div className="review-card-top"><span className="review-stars" aria-label={`${review.rating} out of 5 stars`}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span><small>{review.product}</small></div>
+              <blockquote>“{review.content}”</blockquote>
+              <div className="review-person"><span>{review.name.slice(0, 1).toUpperCase()}</span><p><strong>{review.name}</strong><small>{review.city || "Seraan customer"}</small></p></div>
+            </article>
+          ))}
+        </div>
+        {displayedReviews.length > 6 && (
+          <div className="review-view-all-row">
+            <button className="line-button review-view-all" type="button" aria-controls="reviews-grid" aria-expanded={showAllReviews} onClick={() => setShowAllReviews((current) => !current)}>
+              <LinkIcon name="eye" /> {showAllReviews ? "SHOW FEWER REVIEWS" : "VIEW ALL REVIEWS"}
+            </button>
+          </div>
+        )}
+        <div className="review-cta reveal" data-reveal>
+          <div><p className="kicker">OWN A SERAAN FRAGRANCE?</p><h3>Tell us how it wore.</h3><span>Choose your fragrance, add a rating and share your experience. Your review will appear on the website immediately.</span></div>
+          <button type="button" onClick={openReview}><LinkIcon name="pen" /> WRITE A REVIEW</button>
+        </div>
+      </section>
+
+      <section className="contact-section reveal" data-reveal id="contact"><p>PERSONAL SERVICE · FATEH JANG</p><h2>Find the fragrance<br />that feels like you.</h2><a className="icon-link" href={whatsappLink()} target="_blank" rel="noreferrer"><LinkIcon name="whatsapp" /> ORDER ON WHATSAPP</a></section>
+
+      <footer className="site-footer">
+        <div className="footer-brand"><a className="wordmark" href="#top"><span>SERAAN</span><small>COLLECTION</small></a><p>Timeless fragrances crafted for individuality, confidence and unforgettable presence.</p></div>
+        <div className="footer-links">
+          <div><h3>COLLECTION</h3><button type="button" onClick={() => chooseFilter("Men")}>Men</button><button type="button" onClick={() => chooseFilter("Women")}>Women</button><button type="button" onClick={() => chooseFilter("Unisex")}>Unisex</button><button type="button" onClick={() => chooseFilter("Best Sellers")}>Best Sellers</button></div>
+          <div><h3>VISIT &amp; CONTACT</h3><p className="footer-icon-row"><LinkIcon name="location" /><span>Park Town (Official)<br />Khour Road, Fateh Jang</span></p><a className="icon-link" href="tel:+923229553835"><LinkIcon name="phone" /><span>0322 9553835</span></a><a className="icon-link" href="mailto:seraancollections@gmail.com"><LinkIcon name="mail" /><span>seraancollections@gmail.com</span></a></div>
+          <div><h3>FOLLOW</h3><a className="icon-link" href="https://www.instagram.com/seraancollections" target="_blank" rel="noreferrer"><LinkIcon name="instagram" /><span>Instagram</span></a><a className="icon-link" href="https://www.facebook.com/profile.php?id=61593624980150" target="_blank" rel="noreferrer"><LinkIcon name="facebook" /><span>Facebook</span></a><a className="icon-link" href={whatsappLink()} target="_blank" rel="noreferrer"><LinkIcon name="whatsapp" /><span>WhatsApp</span></a></div>
+          <div className="footer-legal" aria-label="Store policies"><h3>POLICIES</h3><button type="button" onClick={() => openPolicy("terms")}>Terms &amp; Conditions</button><button type="button" onClick={() => openPolicy("privacy")}>Privacy Policy</button><button type="button" onClick={() => openPolicy("shipping")}>Shipping Policy</button><button type="button" onClick={() => openPolicy("returns")}>Refund &amp; Return Policy</button></div>
+        </div>
+        <div className="footer-bottom"><span>© 2026 Seraan Collection</span><span>Elegance in every drop.</span></div>
+      </footer>
+
+      {active && (
+        <div className={modalOpen ? "modal-backdrop is-open" : "modal-backdrop is-closing"} onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
+          <article className={modalOpen ? "product-modal is-open" : "product-modal is-closing"} role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description" onKeyDown={trapModalFocus} onClick={(event) => event.stopPropagation()}>
+            <button ref={closeButtonRef} className="modal-close" type="button" onClick={closeModal} aria-label="Close product details">×</button>
+            <div className="modal-image"><Image src={active.image} alt={`Seraan ${active.name}`} fill unoptimized sizes="(max-width: 760px) 100vw, 52vw" /></div>
+            <div className="modal-copy">
+              <p>{active.category.toUpperCase()} · EAU DE PARFUM</p>
+              <h2 id="modal-title">{active.name}</h2>
+              <span id="modal-description">{active.description}</span>
+              <fieldset className="product-options">
+                <legend>SELECT SIZE</legend>
+                <div className="size-options">
+                  {([40, 50] as const).map((size) => {
+                    const price = size === 40 ? active.price40 : active.price50;
+                    const selected = selectedSize === size;
+                    return <button type="button" className={selected ? "size-option selected" : "size-option"} aria-pressed={selected} onClick={() => setSelectedSize(size)} key={size}><span>{size} ML</span><strong>{money(price)}</strong><small>{selected ? "SELECTED" : "CHOOSE"}</small></button>;
+                  })}
+                </div>
+              </fieldset>
+              <div className="quantity-row">
+                <div><span id="quantity-label">QUANTITY</span><small>Maximum 10 per order</small></div>
+                <div className="quantity-control" role="group" aria-labelledby="quantity-label">
+                  <button type="button" aria-label="Decrease quantity" disabled={quantity === 1} onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button>
+                  <output aria-live="polite" aria-label={`Quantity ${quantity}`}>{quantity}</output>
+                  <button type="button" aria-label="Increase quantity" disabled={quantity === 10} onClick={() => setQuantity((current) => Math.min(10, current + 1))}>+</button>
+                </div>
+              </div>
+              <div className="modal-total"><span>{quantity} × {selectedSize} ML</span><strong>{money(selectedUnitPrice * quantity)}</strong></div>
+              <a className="modal-order-button" href={whatsappLink(active, selectedSize, quantity)} target="_blank" rel="noreferrer"><LinkIcon name="whatsapp" /> ORDER ON WHATSAPP</a>
+              <p className="modal-note">Your selected size and quantity will be included automatically.</p>
+            </div>
+          </article>
+        </div>
+      )}
+
+      {activePolicy && (
+        <div className={policyOpen ? "modal-backdrop policy-backdrop is-open" : "modal-backdrop policy-backdrop is-closing"} onMouseDown={(event) => { if (event.target === event.currentTarget) closePolicy(); }}>
+          <article className={policyOpen ? "policy-modal is-open" : "policy-modal is-closing"} role="dialog" aria-modal="true" aria-labelledby="policy-title" aria-describedby="policy-summary" onKeyDown={trapModalFocus} onClick={(event) => event.stopPropagation()}>
+            <button ref={policyCloseButtonRef} className="modal-close" type="button" onClick={closePolicy} aria-label={`Close ${policies[activePolicy].title}`}>×</button>
+            <p className="kicker">SERAAN COLLECTION · STORE POLICY</p>
+            <h2 id="policy-title">{policies[activePolicy].title}</h2>
+            <p className="policy-updated">Last updated: 17 August 2026</p>
+            <p className="policy-summary" id="policy-summary">{policies[activePolicy].summary}</p>
+            <div className="policy-content">
+              {policies[activePolicy].sections.map((section) => (
+                <section key={section.heading}>
+                  <h3>{section.heading}</h3>
+                  {section.paragraphs?.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                  {section.bullets && <ul>{section.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>}
+                </section>
+              ))}
+            </div>
+            <div className="policy-contact"><span>Questions about this policy?</span><a href="mailto:seraancollections@gmail.com">seraancollections@gmail.com</a></div>
+          </article>
+        </div>
+      )}
+
+      {reviewOpen && (
+        <div className={reviewModalOpen ? "modal-backdrop review-backdrop is-open" : "modal-backdrop review-backdrop is-closing"} onMouseDown={(event) => { if (event.target === event.currentTarget) closeReview(); }}>
+          <article className={reviewModalOpen ? "review-modal is-open" : "review-modal is-closing"} role="dialog" aria-modal="true" aria-labelledby="review-title" aria-describedby="review-description" onKeyDown={trapModalFocus} onClick={(event) => event.stopPropagation()}>
+            <button ref={reviewCloseButtonRef} className="modal-close" type="button" onClick={closeReview} aria-label="Close review form">×</button>
+            <p className="kicker">SHARE YOUR EXPERIENCE</p>
+            <h2 id="review-title">Write a review</h2>
+            <p id="review-description" className="review-modal-description">Your feedback helps other fragrance lovers choose with confidence. Your review will be published as soon as you submit it.</p>
+            <form className="review-form" onSubmit={submitReview}>
+              <label className="review-honeypot" aria-hidden="true">Website<input type="text" name="website" tabIndex={-1} autoComplete="off" /></label>
+              <label className="review-field"><span>FRAGRANCE</span><select value={reviewProduct} onChange={(event) => setReviewProduct(event.target.value)} required><option value="" disabled>Select a product</option>{products.map((product) => <option value={product.name} key={product.name}>{product.name}</option>)}</select></label>
+              <fieldset className="rating-field"><legend>YOUR RATING</legend><div>{[1, 2, 3, 4, 5].map((rating) => <button type="button" className={reviewRating >= rating ? "active" : ""} aria-label={`${rating} star${rating === 1 ? "" : "s"}`} aria-pressed={reviewRating === rating} onClick={() => setReviewRating(rating)} key={rating}>★</button>)}</div><output aria-live="polite">{reviewRating} / 5</output></fieldset>
+              <div className="review-form-row"><label className="review-field"><span>FIRST NAME</span><input type="text" value={reviewName} onChange={(event) => setReviewName(event.target.value)} maxLength={40} autoComplete="given-name" placeholder="Your first name" required /></label><label className="review-field"><span>CITY <small>OPTIONAL</small></span><input type="text" value={reviewCity} onChange={(event) => setReviewCity(event.target.value)} maxLength={50} autoComplete="address-level2" placeholder="Your city" /></label></div>
+              <label className="review-field"><span>YOUR REVIEW</span><textarea value={reviewText} onChange={(event) => setReviewText(event.target.value)} minLength={20} maxLength={500} rows={5} placeholder="Tell us about the scent, longevity, packaging or service…" required /><small>{reviewText.length} / 500 characters</small></label>
+              <label className="review-consent"><input type="checkbox" required /><span>I understand that this review will be published publicly using my first name and city.</span></label>
+              {reviewError && <p className="review-error" role="alert">{reviewError}</p>}
+              <button className="review-submit" type="submit" disabled={reviewSubmitting}>{!reviewSubmitting && <LinkIcon name="send" />}{reviewSubmitting ? "PUBLISHING…" : "PUBLISH REVIEW"}</button>
+              <p className="review-form-note">Please share an honest product experience and do not include private information.</p>
+            </form>
+          </article>
+        </div>
+      )}
+    </main>
+  );
+}
