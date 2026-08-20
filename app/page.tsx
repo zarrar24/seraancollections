@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { money, products, type Category, type Product } from "@/lib/catalog";
 import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -11,19 +12,16 @@ import {
   useState,
 } from "react";
 
-type Category = "Men" | "Women" | "Unisex";
 type Filter = "All" | Category | "Best Sellers";
 type LinkIconName = "instagram" | "facebook" | "mail" | "phone" | "location" | "whatsapp" | "search" | "bag" | "grid" | "eye" | "pen" | "send";
 type PolicyKey = "terms" | "privacy" | "shipping" | "returns";
 
-type Product = {
-  name: string;
-  category: Category;
-  price40: number;
-  price50: number;
-  image: string;
-  description: string;
-  bestSeller?: boolean;
+const DELIVERY_FEE = 149;
+
+type CartItem = {
+  product: string;
+  size: 40 | 50;
+  quantity: number;
 };
 
 type PolicyDocument = {
@@ -43,23 +41,42 @@ type CustomerReview = {
   name: string;
   city: string;
   content: string;
+  images?: string[];
+  verified?: boolean;
   createdAt?: string;
 };
 
-const products: Product[] = [
-  { name: "Atish", category: "Men", price40: 3100, price50: 3600, image: "/products/atish.webp", description: "A bold, long-lasting fragrance crafted for those who leave a lasting impression.", bestSeller: true },
-  { name: "Zaheen", category: "Men", price40: 3100, price50: 3600, image: "/products/zaheen.webp", description: "A rich expression of elegance and confidence with a refined character that lasts.", bestSeller: true },
-  { name: "Ciro", category: "Men", price40: 3000, price50: 3500, image: "/products/ciro.webp", description: "Fresh and sophisticated with a smooth finish, made for effortless everyday elegance." },
-  { name: "Vibe", category: "Men", price40: 3000, price50: 3500, image: "/products/vibe.webp", description: "A modern, energetic fragrance that keeps your presence fresh and confident.", bestSeller: true },
-  { name: "Nova", category: "Men", price40: 3000, price50: 3500, image: "/products/nova.webp", description: "A timeless blend of charm and sophistication for those who appreciate quiet luxury." },
-  { name: "Bloom", category: "Women", price40: 3000, price50: 3500, image: "/products/bloom.webp", description: "A delicate floral fragrance that captures the beauty and freshness of flowers in bloom.", bestSeller: true },
-  { name: "Blush", category: "Women", price40: 3000, price50: 3500, image: "/products/blush.webp", description: "Soft, romantic and graceful, with a feminine character made for memorable moments." },
-  { name: "Rooh", category: "Women", price40: 3000, price50: 3500, image: "/products/rooh.webp", description: "A captivating fragrance with elegance and depth, created to leave a beautiful impression." },
-  { name: "Jannat", category: "Women", price40: 2500, price50: 3000, image: "/products/jannat.webp", description: "A luxurious blend of floral and oriental notes inspired by timeless beauty." },
-  { name: "Wish", category: "Unisex", price40: 2500, price50: 3000, image: "/products/wish.webp", description: "Light, refreshing and elegant—a bright fragrance for effortless everyday confidence." },
-  { name: "Victor", category: "Unisex", price40: 3000, price50: 3500, image: "/products/victor.webp", description: "Power and confidence in a distinctive fragrance shaped by elegance and strength.", bestSeller: true },
-  { name: "Atlantis", category: "Unisex", price40: 3000, price50: 3500, image: "/products/atlantis.webp", description: "A refined composition of mystery, timeless confidence and rich golden detail." },
-];
+type ReviewSummary = {
+  count: number;
+  average: number;
+  verified: number;
+  breakdown: Record<string, number>;
+};
+
+const emptyReviewSummary: ReviewSummary = { count: 0, average: 0, verified: 0, breakdown: { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 } };
+
+async function compressReviewImage(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Please choose image files only.");
+  if (file.size > 8 * 1024 * 1024) throw new Error("Each photo must be smaller than 8 MB.");
+  const source = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new window.Image();
+      element.onload = () => resolve(element);
+      element.onerror = reject;
+      element.src = source;
+    });
+    const maxDimension = 960;
+    const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.width * scale));
+    canvas.height = Math.max(1, Math.round(img.height * scale));
+    canvas.getContext("2d")?.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.68);
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}
 
 const customerNotes: CustomerReview[] = [
   {
@@ -88,8 +105,6 @@ const customerNotes: CustomerReview[] = [
   },
 ];
 
-const money = (value: number) => `Rs. ${value.toLocaleString("en-PK")}`;
-
 const policies: Record<PolicyKey, PolicyDocument> = {
   terms: {
     title: "Terms & Conditions",
@@ -110,11 +125,11 @@ const policies: Record<PolicyKey, PolicyDocument> = {
       },
       {
         heading: "Orders and payment",
-        paragraphs: ["A WhatsApp message is an order request, not automatic acceptance. Your order is accepted when Seraan Collection confirms the product, size, price, delivery details and payment method. Please provide complete and accurate contact and delivery information."],
+        paragraphs: ["Submitting checkout creates and saves your order immediately. Seraan Collection may still contact you if stock or delivery details require clarification, and an order may be cancelled before dispatch if an item is unavailable. Please provide complete and accurate contact and delivery information."],
         bullets: [
           "An order may be declined or cancelled before dispatch if stock is unavailable, details cannot be verified, or misuse or fraud is reasonably suspected.",
           "You may request cancellation before dispatch. Once dispatched, the Refund & Return Policy applies.",
-          "Any delivery charge and available payment method will be communicated before confirmation.",
+          "Cash on Delivery is currently available through website checkout. Standard nationwide delivery is Rs. 149 per order.",
         ],
       },
       {
@@ -144,7 +159,7 @@ const policies: Record<PolicyKey, PolicyDocument> = {
         heading: "Information we receive",
         bullets: [
           "Contact and order information such as your name, phone number, email address, delivery address, selected products and order history.",
-          "Review information you choose to publish, including your first name, city, selected fragrance, rating and written feedback.",
+          "Review information you choose to publish, including your first name, city, selected fragrance, rating, written feedback and any review photos you upload. If you choose purchase verification, your order number and checkout phone are used only to check the order record; the phone is not published with the review.",
           "Messages and support details you send through WhatsApp, email, Instagram or Facebook.",
           "Basic technical information made available by the website or hosting service, such as browser type, device information, IP address and pages visited.",
         ],
@@ -187,7 +202,7 @@ const policies: Record<PolicyKey, PolicyDocument> = {
     sections: [
       {
         heading: "Delivery coverage and charges",
-        paragraphs: ["We deliver within Pakistan to locations served by our courier partners. Complimentary standard delivery applies to orders above Rs. 3,000. Any charge for another order or a special delivery request will be communicated before the order is confirmed."],
+        paragraphs: ["We deliver within Pakistan to locations served by our courier partners. Standard nationwide delivery is charged at Rs. 149 per order. Special delivery requests, re-delivery or courier exceptions may have a separate charge when applicable."],
       },
       {
         heading: "Processing and estimated delivery",
@@ -321,6 +336,9 @@ export default function Home() {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedSize, setSelectedSize] = useState<40 | 50>(50);
   const [quantity, setQuantity] = useState(1);
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [cartHydrated, setCartHydrated] = useState(false);
   const [activePolicy, setActivePolicy] = useState<PolicyKey | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -330,6 +348,10 @@ export default function Home() {
   const [reviewName, setReviewName] = useState("");
   const [reviewCity, setReviewCity] = useState("");
   const [reviewText, setReviewText] = useState("");
+  const [reviewImages, setReviewImages] = useState<string[]>([]);
+  const [reviewOrderNumber, setReviewOrderNumber] = useState("");
+  const [reviewOrderPhone, setReviewOrderPhone] = useState("");
+  const [reviewSummary, setReviewSummary] = useState<ReviewSummary>(emptyReviewSummary);
   const [liveReviews, setLiveReviews] = useState<CustomerReview[]>([]);
   const [showAllReviews, setShowAllReviews] = useState(false);
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
@@ -343,6 +365,8 @@ export default function Home() {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const policyCloseButtonRef = useRef<HTMLButtonElement>(null);
   const reviewCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const reviewsTrackRef = useRef<HTMLDivElement>(null);
+  const cartCloseButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const policyCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -358,9 +382,56 @@ export default function Home() {
   }, [filter, query]);
 
   const displayedProducts = showAllProducts ? visibleProducts : visibleProducts.slice(0, 4);
-  const displayedReviews = [...liveReviews, ...customerNotes];
-  const visibleReviews = showAllReviews ? displayedReviews : displayedReviews.slice(0, 6);
+  const displayedReviews = liveReviews.length ? liveReviews : customerNotes;
+  const visibleReviews = showAllReviews ? displayedReviews : displayedReviews.slice(0, 10);
+  const ratingLabel = reviewSummary.count ? reviewSummary.average.toFixed(2) : "NEW";
   const selectedUnitPrice = active ? (selectedSize === 40 ? active.price40 : active.price50) : 0;
+  const cartDetails = useMemo(() => cart.flatMap((item) => {
+    const product = products.find((candidate) => candidate.name === item.product);
+    if (!product) return [];
+    const price = item.size === 40 ? product.price40 : product.price50;
+    return [{ ...item, productData: product, price, lineTotal: price * item.quantity }];
+  }), [cart]);
+  const cartCount = cartDetails.reduce((sum, item) => sum + item.quantity, 0);
+  const cartSubtotal = cartDetails.reduce((sum, item) => sum + item.lineTotal, 0);
+  const cartDeliveryFee = cartDetails.length ? DELIVERY_FEE : 0;
+  const cartTotal = cartSubtotal + cartDeliveryFee;
+
+  const saveCart = (nextCart: CartItem[]) => {
+    setCart(nextCart);
+    try { localStorage.setItem("seraan_cart", JSON.stringify(nextCart)); } catch { /* local storage may be unavailable */ }
+  };
+
+  const addToCart = (product: Product, size: 40 | 50, itemQuantity: number, openBag = true) => {
+    const next = [...cart];
+    const existingIndex = next.findIndex((item) => item.product === product.name && item.size === size);
+    if (existingIndex >= 0) {
+      next[existingIndex] = { ...next[existingIndex], quantity: Math.min(10, next[existingIndex].quantity + itemQuantity) };
+    } else {
+      next.push({ product: product.name, size, quantity: Math.min(10, itemQuantity) });
+    }
+    saveCart(next);
+    setModalOpen(false);
+    setTimeout(() => setActive(null), 280);
+    if (openBag) setCartOpen(true);
+  };
+
+  const buyNow = (product: Product, size: 40 | 50, itemQuantity: number) => {
+    const next = [...cart];
+    const existingIndex = next.findIndex((item) => item.product === product.name && item.size === size);
+    if (existingIndex >= 0) next[existingIndex] = { ...next[existingIndex], quantity: Math.min(10, next[existingIndex].quantity + itemQuantity) };
+    else next.push({ product: product.name, size, quantity: Math.min(10, itemQuantity) });
+    try { localStorage.setItem("seraan_cart", JSON.stringify(next)); } catch { /* continue to checkout */ }
+    window.location.assign("/checkout");
+  };
+
+  const updateCartQuantity = (productName: string, size: 40 | 50, nextQuantity: number) => {
+    saveCart(cart.map((item) => item.product === productName && item.size === size ? { ...item, quantity: Math.max(1, Math.min(10, nextQuantity)) } : item));
+  };
+
+  const removeCartItem = (productName: string, size: 40 | 50) => {
+    saveCart(cart.filter((item) => !(item.product === productName && item.size === size)));
+  };
 
   const whatsappLink = (product?: Product, size: 40 | 50 = 50, itemQuantity = 1) => {
     const message = product
@@ -423,6 +494,9 @@ export default function Home() {
     setReviewName("");
     setReviewCity("");
     setReviewText("");
+    setReviewImages([]);
+    setReviewOrderNumber("");
+    setReviewOrderPhone("");
     setReviewError("");
     setReviewOpen(true);
     setReviewModalOpen(true);
@@ -456,17 +530,29 @@ export default function Home() {
           name: cleanName,
           city: cleanCity,
           content: cleanContent,
+          images: reviewImages,
+          orderNumber: reviewOrderNumber,
+          orderPhone: reviewOrderPhone,
           website: formData.get("website"),
         }),
       });
-      const result = (await response.json()) as { review?: CustomerReview; error?: string };
+      const responseText = await response.text();
+      let result: { review?: CustomerReview; summary?: ReviewSummary; error?: string } = {};
+      if (responseText.trim()) {
+        try {
+          result = JSON.parse(responseText) as typeof result;
+        } catch {
+          throw new Error("The review service returned an invalid response. Please try again later.");
+        }
+      }
       if (!response.ok || !result.review) {
         throw new Error(result.error || "Your review could not be published.");
       }
 
       const review = result.review;
       setLiveReviews((current) => [review, ...current.filter((item) => item.id !== review.id)].slice(0, 100));
-      setReviewSuccess(`Thank you, ${review.name}. Your review is now live.`);
+      if (result.summary) setReviewSummary(result.summary);
+      setReviewSuccess(`Thank you, ${review.name}. Your review is now live${review.verified ? " as a verified purchase" : ""}.`);
       closeReview();
     } catch (error) {
       setReviewError(error instanceof Error ? error.message : "Your review could not be published.");
@@ -498,12 +584,13 @@ export default function Home() {
   };
 
   useEffect(() => {
-    document.body.classList.toggle("modal-open", Boolean(active || activePolicy || reviewOpen));
+    document.body.classList.toggle("modal-open", Boolean(active || activePolicy || reviewOpen || cartOpen));
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         closeModal();
         closePolicy();
         closeReview();
+        setCartOpen(false);
         setMenuOpen(false);
         setSearchOpen(false);
       }
@@ -513,7 +600,7 @@ export default function Home() {
       document.body.classList.remove("modal-open");
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [active, activePolicy, closeModal, closePolicy, closeReview, reviewOpen]);
+  }, [active, activePolicy, cartOpen, closeModal, closePolicy, closeReview, reviewOpen]);
 
   useEffect(() => {
     if (modalOpen) closeButtonRef.current?.focus();
@@ -532,6 +619,10 @@ export default function Home() {
   }, [searchOpen]);
 
   useEffect(() => {
+    if (cartOpen) cartCloseButtonRef.current?.focus();
+  }, [cartOpen]);
+
+  useEffect(() => {
     const controller = new AbortController();
 
     const loadReviews = async () => {
@@ -542,14 +633,26 @@ export default function Home() {
           cache: "no-store",
           signal: controller.signal,
         });
-        const result = (await response.json()) as { reviews?: CustomerReview[]; error?: string };
+        const responseText = await response.text();
+        let result: { reviews?: CustomerReview[]; summary?: ReviewSummary; error?: string } = {};
+        if (responseText.trim()) {
+          try {
+            result = JSON.parse(responseText) as typeof result;
+          } catch {
+            throw new Error("Invalid review service response.");
+          }
+        }
         if (!response.ok || !Array.isArray(result.reviews)) {
           throw new Error(result.error || "Unable to load customer reviews.");
         }
         setLiveReviews(result.reviews.slice(0, 100));
+        if (result.summary) setReviewSummary(result.summary);
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
-          setReviewLoadError(error instanceof Error ? error.message : "Unable to load customer reviews.");
+          // Featured customer notes remain visible even when a fresh deployment
+          // has not yet been connected to the shared reviews database.
+          setLiveReviews([]);
+          setReviewLoadError("");
         }
       } finally {
         if (!controller.signal.aborted) setReviewLoading(false);
@@ -557,7 +660,8 @@ export default function Home() {
     };
 
     void loadReviews();
-    return () => controller.abort();
+    const timer = window.setInterval(() => { if (!document.hidden) void loadReviews(); }, 30000);
+    return () => { window.clearInterval(timer); controller.abort(); };
   }, []);
 
   useEffect(() => () => {
@@ -565,6 +669,24 @@ export default function Home() {
     if (policyCloseTimerRef.current) clearTimeout(policyCloseTimerRef.current);
     if (reviewCloseTimerRef.current) clearTimeout(reviewCloseTimerRef.current);
   }, []);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("seraan_cart");
+      if (raw) {
+        const parsed = JSON.parse(raw) as CartItem[];
+        if (Array.isArray(parsed)) {
+          setCart(parsed.filter((item) => products.some((product) => product.name === item.product) && (item.size === 40 || item.size === 50) && Number.isInteger(item.quantity) && item.quantity > 0).map((item) => ({ ...item, quantity: Math.min(10, item.quantity) })));
+        }
+      }
+    } catch { /* start with an empty cart */ }
+    setCartHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!cartHydrated) return;
+    try { localStorage.setItem("seraan_cart", JSON.stringify(cart)); } catch { /* local storage may be unavailable */ }
+  }, [cart, cartHydrated]);
 
   useEffect(() => {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -608,7 +730,7 @@ export default function Home() {
 
   return (
     <main id="top">
-      <div className="announcement">COMPLIMENTARY DELIVERY ON ORDERS ABOVE RS. 3,000</div>
+      <div className="announcement">NATIONWIDE STANDARD DELIVERY · RS. 149</div>
 
       <header className={headerScrolled ? "site-header scrolled" : "site-header"}>
         <a className="wordmark" href="#top" aria-label="Seraan Collection home"><span>SERAAN</span><small>COLLECTION</small></a>
@@ -622,7 +744,7 @@ export default function Home() {
         </nav>
         <div className="header-actions">
           <button className="text-action" type="button" aria-expanded={searchOpen} onClick={() => { setSearchOpen((current) => !current); setMenuOpen(false); }}><LinkIcon name="search" /> SEARCH</button>
-          <a className="order-link" href={whatsappLink()} target="_blank" rel="noreferrer"><LinkIcon name="bag" /> SHOP NOW</a>
+          <button className="order-link cart-trigger" type="button" onClick={() => { setCartOpen(true); setSearchOpen(false); setMenuOpen(false); }} aria-label={`Open shopping bag with ${cartCount} item${cartCount === 1 ? "" : "s"}`}><LinkIcon name="bag" /> BAG <span className="cart-count" aria-hidden="true">{cartCount}</span></button>
         </div>
       </header>
 
@@ -638,7 +760,7 @@ export default function Home() {
           <p className="kicker hero-enter">THE SIGNATURE COLLECTION · 2026</p>
           <h1 className="hero-enter" id="hero-title">Victor</h1>
           <p className="hero-tagline hero-enter">Power, captured<br />in a bottle.</p>
-          <div className="hero-price hero-enter"><strong>{money(3000)}</strong><span>40 ML · EAU DE PARFUM</span></div>
+          <div className="hero-price hero-enter"><strong>{money(products[10].price40)}</strong><span>40 ML · EAU DE PARFUM</span></div>
           <div className="hero-actions hero-enter"><button type="button" onClick={() => openModal(products[10])}>DISCOVER VICTOR</button><a href="#collection">EXPLORE ALL</a></div>
         </div>
         <div className="hero-visual" ref={heroVisualRef}>
@@ -718,44 +840,48 @@ export default function Home() {
         <div className="promise-grid">
           <article className="reveal" data-reveal style={{ "--delay": "0ms" } as CSSProperties}><span>✦</span><h3>Premium Quality</h3><p>Carefully considered fragrances with an elegant character and refined presentation.</p></article>
           <article className="reveal" data-reveal style={{ "--delay": "70ms" } as CSSProperties}><span>◷</span><h3>Long Lasting</h3><p>Designed to remain beautifully present from the first impression to the final trail.</p></article>
-          <article className="reveal" data-reveal style={{ "--delay": "140ms" } as CSSProperties}><span>◇</span><h3>Personal Service</h3><p>Direct assistance, secure packaging and simple ordering through WhatsApp.</p></article>
+          <article className="reveal" data-reveal style={{ "--delay": "140ms" } as CSSProperties}><span>◇</span><h3>Personal Service</h3><p>Direct assistance, secure packaging and a streamlined checkout with instant order saving.</p></article>
         </div>
       </section>
 
-      <section className="reviews-section" id="reviews" aria-labelledby="reviews-title">
-        <div className="reviews-heading reveal" data-reveal>
-          <div><p className="kicker">CUSTOMER NOTES</p><h2 id="reviews-title">Worn. Remembered.<br /><em>Shared.</em></h2></div>
-          <p>Thoughtful service, elegant presentation and fragrances chosen to become part of everyday moments.</p>
+      <section className="reviews-section reviews-showcase" id="reviews" aria-labelledby="reviews-title">
+        <div className="reviews-showcase-head reveal" data-reveal>
+          <p className="kicker">REAL CUSTOMER EXPERIENCES</p>
+          <h2 id="reviews-title">Customers are saying</h2>
+          <div className="reviews-live-score" aria-label={`${reviewSummary.average || 0} out of 5 from ${reviewSummary.count} live reviews`}>
+            <span className="review-stars">★★★★★</span>
+            <strong>{ratingLabel}</strong>
+            <span>★ ({reviewSummary.count})</span>
+            <span className="reviews-verified">✓ {reviewSummary.verified ? `${reviewSummary.verified} verified` : "Verified purchases supported"}</span>
+            <span className="live-dot">LIVE</span>
+          </div>
+          <p>Live ratings from Seraan customers. Add up to three photos; buyers can verify a review using their order number.</p>
         </div>
         {reviewSuccess && <p className="review-success" role="status">{reviewSuccess}</p>}
         {reviewLoading && <p className="review-fetch-status" role="status">Loading the latest customer reviews…</p>}
-        {reviewLoadError && <p className="review-fetch-status is-error" role="alert">{reviewLoadError}</p>}
-        <div className="trust-strip reveal" data-reveal aria-label="Seraan Collection highlights">
-          <div><strong>12</strong><span>Signature fragrances</span></div>
-          <div><strong>40 &amp; 50</strong><span>ML sizes available</span></div>
-          <div><strong>Direct</strong><span>WhatsApp assistance</span></div>
-          <div><strong>Pakistan</strong><span>Nationwide delivery</span></div>
-        </div>
-        <p className="sr-only" role="status">Showing {visibleReviews.length} of {displayedReviews.length} customer reviews.</p>
-        <div className="reviews-grid" id="reviews-grid">
-          {visibleReviews.map((review, index) => (
-            <article className="review-card reveal" data-reveal style={{ "--delay": `${Math.min(index * 70, 210)}ms` } as CSSProperties} key={review.id}>
-              <div className="review-card-top"><span className="review-stars" aria-label={`${review.rating} out of 5 stars`}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span><small>{review.product}</small></div>
-              <blockquote>“{review.content}”</blockquote>
-              <div className="review-person"><span>{review.name.slice(0, 1).toUpperCase()}</span><p><strong>{review.name}</strong><small>{review.city || "Seraan customer"}</small></p></div>
-            </article>
-          ))}
-        </div>
-        {displayedReviews.length > 6 && (
-          <div className="review-view-all-row">
-            <button className="line-button review-view-all" type="button" aria-controls="reviews-grid" aria-expanded={showAllReviews} onClick={() => setShowAllReviews((current) => !current)}>
-              <LinkIcon name="eye" /> {showAllReviews ? "SHOW FEWER REVIEWS" : "VIEW ALL REVIEWS"}
-            </button>
+        <div className="review-carousel-shell">
+          <button className="review-arrow left" type="button" aria-label="Previous reviews" onClick={() => reviewsTrackRef.current?.scrollBy({ left: -360, behavior: "smooth" })}>‹</button>
+          <div className="review-carousel" ref={reviewsTrackRef} id="reviews-grid">
+            {visibleReviews.map((review) => (
+              <article className={`review-photo-card ${review.images?.length ? "has-photo" : ""}`} key={review.id}>
+                <div className="review-photo">
+                  {review.images?.[0] ? <img src={review.images[0]} alt={`Customer review for ${review.product}`} loading="lazy" /> : <Image src={products.find((product) => product.name === review.product)?.image || "/products/atish.webp"} alt={`Seraan ${review.product}`} fill unoptimized sizes="320px" />}
+                  {review.images && review.images.length > 1 && <span className="photo-count">+{review.images.length - 1} photo{review.images.length > 2 ? "s" : ""}</span>}
+                </div>
+                <div className="review-photo-copy">
+                  <span className="review-stars" aria-label={`${review.rating} out of 5 stars`}>{"★".repeat(review.rating)}{"☆".repeat(5 - review.rating)}</span>
+                  <blockquote>“{review.content}”</blockquote>
+                  <div className="review-photo-person"><strong>{review.name}</strong>{review.verified && <span>✓ VERIFIED PURCHASE</span>}</div>
+                  <small>{review.product}{review.city ? ` · ${review.city}` : ""}</small>
+                </div>
+              </article>
+            ))}
           </div>
-        )}
-        <div className="review-cta reveal" data-reveal>
-          <div><p className="kicker">OWN A SERAAN FRAGRANCE?</p><h3>Tell us how it wore.</h3><span>Choose your fragrance, add a rating and share your experience. Your review will appear on the website immediately.</span></div>
-          <button type="button" onClick={openReview}><LinkIcon name="pen" /> WRITE A REVIEW</button>
+          <button className="review-arrow right" type="button" aria-label="Next reviews" onClick={() => reviewsTrackRef.current?.scrollBy({ left: 360, behavior: "smooth" })}>›</button>
+        </div>
+        <div className="review-actions-row">
+          {displayedReviews.length > 10 && <button className="line-button" type="button" onClick={() => setShowAllReviews((current) => !current)}>{showAllReviews ? "SHOW FEWER" : "VIEW ALL REVIEWS"}</button>}
+          <button className="review-primary-action" type="button" onClick={openReview}><LinkIcon name="pen" /> WRITE A REVIEW + ADD PHOTOS</button>
         </div>
       </section>
 
@@ -767,10 +893,48 @@ export default function Home() {
           <div><h3>COLLECTION</h3><button type="button" onClick={() => chooseFilter("Men")}>Men</button><button type="button" onClick={() => chooseFilter("Women")}>Women</button><button type="button" onClick={() => chooseFilter("Unisex")}>Unisex</button><button type="button" onClick={() => chooseFilter("Best Sellers")}>Best Sellers</button></div>
           <div><h3>VISIT &amp; CONTACT</h3><p className="footer-icon-row" data-nosnippet><LinkIcon name="location" /><span>Park Town (Official)<br />Khour Road, Fateh Jang</span></p><a className="icon-link" href="tel:+923229553835"><LinkIcon name="phone" /><span>0322 9553835</span></a><a className="icon-link" href="mailto:seraancollections@gmail.com"><LinkIcon name="mail" /><span>seraancollections@gmail.com</span></a></div>
           <div><h3>FOLLOW</h3><a className="icon-link" href="https://www.instagram.com/seraancollections" target="_blank" rel="noreferrer"><LinkIcon name="instagram" /><span>Instagram</span></a><a className="icon-link" href="https://www.facebook.com/profile.php?id=61593624980150" target="_blank" rel="noreferrer"><LinkIcon name="facebook" /><span>Facebook</span></a><a className="icon-link" href={whatsappLink()} target="_blank" rel="noreferrer"><LinkIcon name="whatsapp" /><span>WhatsApp</span></a></div>
-          <div className="footer-legal" aria-label="Store policies"><h3>POLICIES</h3><button type="button" onClick={() => openPolicy("terms")}>Terms &amp; Conditions</button><button type="button" onClick={() => openPolicy("privacy")}>Privacy Policy</button><button type="button" onClick={() => openPolicy("shipping")}>Shipping Policy</button><button type="button" onClick={() => openPolicy("returns")}>Refund &amp; Return Policy</button></div>
+          <div className="footer-legal" id="policies" aria-label="Store policies"><h3>POLICIES</h3><button type="button" onClick={() => openPolicy("terms")}>Terms &amp; Conditions</button><button type="button" onClick={() => openPolicy("privacy")}>Privacy Policy</button><button type="button" onClick={() => openPolicy("shipping")}>Shipping Policy</button><button type="button" onClick={() => openPolicy("returns")}>Refund &amp; Return Policy</button></div>
         </div>
         <div className="footer-bottom"><span>© 2026 Seraan Collection</span><span>Elegance in every drop.</span></div>
       </footer>
+
+      <div className={cartOpen ? "cart-backdrop is-open" : "cart-backdrop"} aria-hidden={!cartOpen} onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}>
+        <aside className={cartOpen ? "cart-drawer is-open" : "cart-drawer"} role="dialog" aria-modal="true" aria-labelledby="cart-title" onClick={(event) => event.stopPropagation()}>
+          <div className="cart-drawer-head">
+            <div><p className="kicker">YOUR SELECTION</p><h2 id="cart-title">Shopping bag</h2></div>
+            <button ref={cartCloseButtonRef} type="button" onClick={() => setCartOpen(false)} aria-label="Close shopping bag">×</button>
+          </div>
+          {cartDetails.length === 0 ? (
+            <div className="cart-empty"><span>◇</span><h3>Your bag is empty.</h3><p>Choose a fragrance and it will stay in your bag while you continue browsing.</p><button type="button" onClick={() => { setCartOpen(false); document.getElementById("collection")?.scrollIntoView({ behavior: "smooth" }); }}>EXPLORE THE COLLECTION</button></div>
+          ) : (
+            <>
+              <div className="cart-items">
+                {cartDetails.map((item) => (
+                  <article className="cart-item" key={`${item.product}-${item.size}`}>
+                    <div className="cart-item-image"><Image src={item.productData.image} alt={`Seraan ${item.productData.name}`} fill unoptimized sizes="88px" /></div>
+                    <div className="cart-item-copy">
+                      <div><p>{item.productData.category.toUpperCase()} · EAU DE PARFUM</p><h3>{item.productData.name}</h3><span>{item.size} ML · {money(item.price)}</span></div>
+                      <div className="cart-item-actions">
+                        <div className="cart-qty" role="group" aria-label={`${item.productData.name} quantity`}><button type="button" onClick={() => updateCartQuantity(item.product, item.size, item.quantity - 1)} disabled={item.quantity === 1}>−</button><output>{item.quantity}</output><button type="button" onClick={() => updateCartQuantity(item.product, item.size, item.quantity + 1)} disabled={item.quantity === 10}>+</button></div>
+                        <button className="cart-remove" type="button" onClick={() => removeCartItem(item.product, item.size)}>REMOVE</button>
+                      </div>
+                    </div>
+                    <strong>{money(item.lineTotal)}</strong>
+                  </article>
+                ))}
+              </div>
+              <div className="cart-drawer-footer">
+                <div className="delivery-progress"><div><span>Nationwide standard delivery</span><small>Flat delivery charge: {money(cartDeliveryFee)}</small></div></div>
+                <div className="cart-subtotal"><span>SUBTOTAL</span><strong>{money(cartSubtotal)}</strong></div>
+                <div className="cart-subtotal"><span>DELIVERY</span><strong>{money(cartDeliveryFee)}</strong></div>
+                <p>Total includes the Rs. 149 standard delivery charge.</p>
+                <a className="cart-checkout-button" href="/checkout">CHECKOUT · {money(cartTotal)}</a>
+                <button className="cart-continue" type="button" onClick={() => setCartOpen(false)}>CONTINUE SHOPPING</button>
+              </div>
+            </>
+          )}
+        </aside>
+      </div>
 
       {active && (
         <div className={modalOpen ? "modal-backdrop is-open" : "modal-backdrop is-closing"} onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
@@ -800,8 +964,11 @@ export default function Home() {
                 </div>
               </div>
               <div className="modal-total"><span>{quantity} × {selectedSize} ML</span><strong>{money(selectedUnitPrice * quantity)}</strong></div>
-              <a className="modal-order-button" href={whatsappLink(active, selectedSize, quantity)} target="_blank" rel="noreferrer"><LinkIcon name="whatsapp" /> ORDER ON WHATSAPP</a>
-              <p className="modal-note">Your selected size and quantity will be included automatically.</p>
+              <div className="product-purchase-actions">
+                <button className="modal-order-button add-to-bag" type="button" onClick={() => addToCart(active, selectedSize, quantity)}><LinkIcon name="bag" /> ADD TO BAG</button>
+                <button className="modal-buy-now" type="button" onClick={() => buyNow(active, selectedSize, quantity)}>BUY NOW</button>
+              </div>
+              <p className="modal-note">Add multiple fragrances to your bag, then complete delivery details at checkout.</p>
             </div>
           </article>
         </div>
@@ -842,10 +1009,22 @@ export default function Home() {
               <fieldset className="rating-field"><legend>YOUR RATING</legend><div>{[1, 2, 3, 4, 5].map((rating) => <button type="button" className={reviewRating >= rating ? "active" : ""} aria-label={`${rating} star${rating === 1 ? "" : "s"}`} aria-pressed={reviewRating === rating} onClick={() => setReviewRating(rating)} key={rating}>★</button>)}</div><output aria-live="polite">{reviewRating} / 5</output></fieldset>
               <div className="review-form-row"><label className="review-field"><span>FIRST NAME</span><input type="text" value={reviewName} onChange={(event) => setReviewName(event.target.value)} maxLength={40} autoComplete="given-name" placeholder="Your first name" required /></label><label className="review-field"><span>CITY <small>OPTIONAL</small></span><input type="text" value={reviewCity} onChange={(event) => setReviewCity(event.target.value)} maxLength={50} autoComplete="address-level2" placeholder="Your city" /></label></div>
               <label className="review-field"><span>YOUR REVIEW</span><textarea value={reviewText} onChange={(event) => setReviewText(event.target.value)} minLength={20} maxLength={500} rows={5} placeholder="Tell us about the scent, longevity, packaging or service…" required /><small>{reviewText.length} / 500 characters</small></label>
-              <label className="review-consent"><input type="checkbox" required /><span>I understand that this review will be published publicly using my first name and city.</span></label>
+              <div className="review-photo-upload">
+                <span>ADD PHOTOS <small>OPTIONAL · UP TO 3</small></span>
+                <label><input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={async (event) => {
+                  try { const files = Array.from(event.target.files || []).slice(0, 3); const compressed = await Promise.all(files.map(compressReviewImage)); setReviewImages(compressed); setReviewError(""); } catch (error) { setReviewError(error instanceof Error ? error.message : "Could not prepare those photos."); }
+                }} /><b>＋ CHOOSE PHOTOS</b><small>JPG, PNG or WebP · compressed before upload</small></label>
+                {reviewImages.length > 0 && <div className="review-preview-grid">{reviewImages.map((image, index) => <div key={index}><img src={image} alt={`Review upload ${index + 1}`} /><button type="button" aria-label={`Remove photo ${index + 1}`} onClick={() => setReviewImages((current) => current.filter((_, itemIndex) => itemIndex !== index))}>×</button></div>)}</div>}
+              </div>
+              <details className="review-verify">
+                <summary>VERIFY YOUR PURCHASE <span>OPTIONAL</span></summary>
+                <p>Enter your Seraan order number and checkout phone. The Verified Purchase badge appears only when Neon confirms this fragrance was part of that order.</p>
+                <div className="review-form-row"><label className="review-field"><span>ORDER NUMBER</span><input value={reviewOrderNumber} onChange={(event) => setReviewOrderNumber(event.target.value)} maxLength={40} placeholder="SRN-..." /></label><label className="review-field"><span>ORDER PHONE</span><input value={reviewOrderPhone} onChange={(event) => setReviewOrderPhone(event.target.value)} maxLength={30} inputMode="tel" placeholder="03xx xxxxxxx" /></label></div>
+              </details>
+              <label className="review-consent"><input type="checkbox" required /><span>I understand that my review, first name, city and any photos I upload will be published publicly. Verification details are used only to validate the purchase badge.</span></label>
               {reviewError && <p className="review-error" role="alert">{reviewError}</p>}
               <button className="review-submit" type="submit" disabled={reviewSubmitting}>{!reviewSubmitting && <LinkIcon name="send" />}{reviewSubmitting ? "PUBLISHING…" : "PUBLISH REVIEW"}</button>
-              <p className="review-form-note">Reviews publish immediately for every visitor. Please share an honest experience and do not include private information.</p>
+              <p className="review-form-note">Reviews publish immediately and update the live rating. Review photos are compressed before being stored with the review.</p>
             </form>
           </article>
         </div>

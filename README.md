@@ -1,15 +1,102 @@
-# Seraan Collection — Vercel Deployment
+# Seraan Collection — Vercel Ready v30
 
-This package contains the latest Seraan Collection website in a standard Next.js 16 project.
+v30 keeps the working v29 Neon checkout, photo reviews and private Order Desk, and adds an owner notification system so new orders do not depend on manually checking `/admin/orders`.
 
-## Deploy on Vercel
+## New in v30 — automatic owner alerts
 
-1. Upload this ZIP to Vercel, or extract it and upload the extracted folder.
-2. Keep the project root set to the folder that contains `package.json`.
-3. Select **Next.js** if Vercel asks for a framework preset.
-4. Use `npm run build` as the build command.
-5. Keep the existing Neon database integration connected so shared customer reviews continue to work. The integration supplies the required database URL automatically.
+When an order is successfully stored in Neon, the server can automatically notify the store owner.
 
-The package targets Node.js 22 or newer. Product images, responsive styling, policies, search, filters, product details, WhatsApp ordering, shared review forms, branded favicons, search-engine metadata, crawl files, organization data, all current icons, and site-wide Google Analytics tracking (`G-Q74H6M4HTN`) are included.
+### Primary: WhatsApp Business Cloud API
 
-Customer reviews are stored in the connected Neon Postgres database and publish immediately for every visitor. The API creates the required table and indexes automatically on its first request. It accepts `DATABASE_URL`, `STORAGE_URL`, or `POSTGRES_URL` from the Vercel integration.
+A new-order alert contains:
+
+- order number,
+- customer name and phone,
+- purchased items,
+- subtotal,
+- Rs. 149 delivery,
+- final total,
+- city/province,
+- a direct **View Order** URL such as `/admin/orders/SRN-...`.
+
+For reliable business-initiated WhatsApp notifications, template mode is recommended.
+
+Required Vercel variables:
+
+- `WHATSAPP_ACCESS_TOKEN`
+- `WHATSAPP_PHONE_NUMBER_ID`
+- `WHATSAPP_ORDER_RECIPIENT`
+
+Recommended template variables:
+
+- `WHATSAPP_ORDER_TEMPLATE` — approved Meta template name
+- `WHATSAPP_ORDER_TEMPLATE_LANGUAGE` — defaults to `en_US`
+
+The expected template body has four variables in this order:
+
+1. order number
+2. customer name
+3. final total
+4. direct admin order URL
+
+Example template wording:
+
+`New Seraan order {{1}} from {{2}}. Total: {{3}}. View order: {{4}}`
+
+Without `WHATSAPP_ORDER_TEMPLATE`, v30 uses a normal text message. WhatsApp may restrict business-initiated free-form text outside an active customer-service window, which is why an approved template is recommended.
+
+### Optional backup: Email via Resend
+
+If WhatsApp fails and email backup is configured, v30 attempts an email alert.
+
+- `RESEND_API_KEY`
+- `ORDER_ALERT_EMAIL`
+- `ORDER_ALERT_FROM`
+
+Email is optional. Checkout continues to work even when notification providers are not configured.
+
+## New in the Order Desk
+
+Admin URL:
+
+`/admin/orders`
+
+New features:
+
+- notification-health panel,
+- WhatsApp test button,
+- optional email test button,
+- desktop notification opt-in while the Order Desk is open,
+- live **New Orders** badge,
+- browser-tab title shows the number of new orders,
+- direct order URLs: `/admin/orders/<order-number>`,
+- a notification link opens the exact order after admin login.
+
+All v29 functions remain:
+
+- password-protected admin session,
+- live order refresh every 20 seconds,
+- New / Confirmed / Processing / Shipped / Delivered / Cancelled statuses,
+- customer and delivery details,
+- COD totals,
+- Rs. 149 delivery,
+- customer Call/WhatsApp shortcuts,
+- search, filters and CSV export,
+- database health checks.
+
+## Core required Vercel variables
+
+- `DATABASE_URL`
+- `ADMIN_PASSWORD`
+- `ADMIN_SESSION_SECRET` (strongly recommended)
+
+After adding or changing Vercel environment variables, redeploy the project.
+
+## Reviews retained from v28/v29
+
+- live average rating and count,
+- photo reviews,
+- up to 3 images,
+- star filtering,
+- Neon persistence,
+- verified-purchase matching against order number + checkout phone.

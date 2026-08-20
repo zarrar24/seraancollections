@@ -9,10 +9,18 @@ export function getDatabaseUrl() {
     process.env.POSTGRES_URL;
 
   if (!databaseUrl) {
-    throw new Error("The reviews database is not configured.");
+    throw new Error("The website database is not configured for this deployment.");
   }
 
   return databaseUrl;
+}
+
+export function isDatabaseConfigured() {
+  return Boolean(
+    process.env.DATABASE_URL ??
+    process.env.STORAGE_URL ??
+    process.env.POSTGRES_URL,
+  );
 }
 
 export function getSql() {

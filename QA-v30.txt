@@ -1,0 +1,38 @@
+SERAAN COLLECTION — v30 QA RESULTS / TARGETS
+============================================
+
+STATIC / SOURCE QA
+------------------
+PASS - 22 TS/TSX files parsed with 0 syntax errors.
+PASS - v30 notification library passes strict TypeScript check.
+PASS - Admin dashboard + direct-order page pass targeted TypeScript check with framework stubs.
+PASS - CSS braces balanced.
+PASS - 12/12 perfume assets present.
+PASS - spreadsheet retail prices retained in catalog.
+PASS - delivery fee remains Rs. 149.
+PASS - /admin/orders/[orderNumber] route exists.
+PASS - /api/admin/notifications route exists.
+
+NOTIFICATION LOGIC QA (mock provider responses)
+----------------------------------------------
+PASS - unconfigured WhatsApp/email detected safely.
+PASS - WhatsApp text payload contains direct View Order URL.
+PASS - WhatsApp text payload contains Rs. 149-inclusive final total.
+PASS - WhatsApp template payload contains 4 expected template parameters.
+PASS - optional Resend email contains the direct View Order URL.
+PASS - email backup is attempted when WhatsApp provider returns failure.
+
+NEON DATABASE QA
+----------------
+Temporary branch used: seraan-v30-qa (deleted after test).
+PASS - QA order insert.
+PASS - subtotal Rs. 2,090 + delivery Rs. 149 = total Rs. 2,239.
+PASS - order starts as New.
+PASS - status update New -> Confirmed.
+PASS - exact order-number lookup returned one order.
+PASS - QA row deleted.
+PASS - temporary QA branch deleted; live branch was not modified by this QA test.
+
+BUILD NOTE
+----------
+A full local `next build` could not be executed because npm dependency installation timed out in the isolated build environment. The source was therefore validated with TypeScript parsing/type checks plus direct notification logic tests and an actual temporary Neon database flow. Vercel will perform the definitive framework production build when the package is deployed.

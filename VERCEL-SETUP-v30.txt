@@ -1,0 +1,55 @@
+SERAAN COLLECTION v30 — VERCEL SETUP
+=====================================
+
+CORE (already required)
+-----------------------
+DATABASE_URL = Neon pooled connection string
+ADMIN_PASSWORD = private admin password (10+ chars)
+ADMIN_SESSION_SECRET = a different long random secret
+
+PRIMARY OWNER NOTIFICATION — WHATSAPP CLOUD API
+-----------------------------------------------
+WHATSAPP_ACCESS_TOKEN = Meta WhatsApp Cloud API access token
+WHATSAPP_PHONE_NUMBER_ID = sending phone-number ID from Meta
+WHATSAPP_ORDER_RECIPIENT = owner number in international digits, e.g. 92XXXXXXXXXX
+
+RECOMMENDED FOR RELIABLE BUSINESS-INITIATED ALERTS
+--------------------------------------------------
+WHATSAPP_ORDER_TEMPLATE = approved template name
+WHATSAPP_ORDER_TEMPLATE_LANGUAGE = en_US
+
+Template variable order expected by v30:
+1 = order number
+2 = customer name
+3 = final total
+4 = direct /admin/orders/<order-number> URL
+
+OPTIONAL EMAIL BACKUP — RESEND
+------------------------------
+RESEND_API_KEY = Resend API key
+ORDER_ALERT_EMAIL = owner email address
+ORDER_ALERT_FROM = verified sender, e.g. Seraan Orders <orders@yourdomain.com>
+
+WHAT HAPPENS ON A NEW ORDER
+---------------------------
+1. Server validates product prices and customer details.
+2. Order is saved to Neon.
+3. Customer gets the Thank You screen.
+4. Server attempts the owner WhatsApp alert.
+5. If WhatsApp fails and Resend is configured, server attempts the email backup.
+6. WhatsApp/email contains a direct link to the exact admin order.
+7. Order stays visible as NEW until you confirm it.
+
+ADMIN URLs
+----------
+All orders: /admin/orders
+Exact order: /admin/orders/SRN-...
+
+IMPORTANT
+---------
+- WhatsApp automatic sending requires the official WhatsApp Business Cloud API.
+- A normal wa.me link cannot silently send a message.
+- An approved WhatsApp template is recommended for business-initiated notifications.
+- Never expose DATABASE_URL, ADMIN_PASSWORD, API tokens or session secrets in frontend code.
+- Standard delivery remains Rs. 149.
+- Redeploy Vercel after adding/changing environment variables.
