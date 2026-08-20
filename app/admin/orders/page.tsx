@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import UiIcon from "../../UiIcon";
 
 type OrderStatus = "new" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled";
 type OrderItem = { product: string; size: 40 | 50; quantity: number; unitPrice: number; lineTotal: number };
@@ -22,6 +23,8 @@ type AdminOrder = {
   deliveryFee: number;
   status: OrderStatus;
   whatsappNotified: boolean;
+  customerEmailNotified: boolean;
+  inventoryCommitted?: boolean;
   createdAt: string;
   statusUpdatedAt: string;
 };
@@ -195,8 +198,11 @@ export function AdminOrdersPage({ initialOrderNumber = "" }: { initialOrderNumbe
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ orderNumber, status }),
       });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as { error?: string; customerNotification?: { configured?: boolean; sent?: boolean; error?: string } };
       if (!response.ok) throw new Error(result.error || "Status could not be updated.");
+      if (result.customerNotification?.sent) setNotificationMessage("Order status updated and the customer email was sent successfully.");
+      else if (result.customerNotification?.configured && result.customerNotification.error) setNotificationMessage(`Order status updated, but the customer email could not be sent: ${result.customerNotification.error}`);
+      else setNotificationMessage("Order status updated.");
       await loadOrders(true);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Status could not be updated.");
@@ -245,14 +251,28 @@ export function AdminOrdersPage({ initialOrderNumber = "" }: { initialOrderNumbe
   }, [orders, query, statusFilter]);
 
   const stats = useMemo(() => {
+    const nonCancelled = orders.filter((order) => order.status !== "cancelled");
     const active = orders.filter((order) => ["confirmed", "processing", "shipped"].includes(order.status)).length;
-    const delivered = orders.filter((order) => order.status === "delivered").length;
-    const orderValue = orders.filter((order) => order.status !== "cancelled").reduce((sum, order) => sum + order.subtotal + order.deliveryFee, 0);
+    const deliveredOrders = orders.filter((order) => order.status === "delivered");
+    const delivered = deliveredOrders.length;
+    const orderValue = nonCancelled.reduce((sum, order) => sum + order.subtotal + order.deliveryFee, 0);
+    const deliveredRevenue = deliveredOrders.reduce((sum, order) => sum + order.subtotal + order.deliveryFee, 0);
+    const averageOrder = nonCancelled.length ? Math.round(orderValue / nonCancelled.length) : 0;
+    const cancelled = orders.filter((order) => order.status === "cancelled").length;
+    const cancellationRate = orders.length ? Math.round((cancelled / orders.length) * 100) : 0;
+    const productUnits = new Map<string, number>();
+    nonCancelled.forEach((order) => order.items.forEach((item) => productUnits.set(item.product, (productUnits.get(item.product) || 0) + item.quantity)));
+    const topProduct = [...productUnits.entries()].sort((a, b) => b[1] - a[1])[0];
     return {
       newOrders: orders.filter((order) => order.status === "new").length,
       active,
       delivered,
       orderValue,
+      deliveredRevenue,
+      averageOrder,
+      cancellationRate,
+      topProductName: topProduct?.[0] || "—",
+      topProductUnits: topProduct?.[1] || 0,
     };
   }, [orders]);
 
@@ -358,13 +378,13 @@ export function AdminOrdersPage({ initialOrderNumber = "" }: { initialOrderNumbe
       <header className="admin-header">
         <Link className="admin-wordmark" href="/"><span>SERAAN</span><small>COLLECTION</small></Link>
         <div className="admin-header-status"><i /><span>ORDER DESK</span><small>{lastUpdated ? `Updated ${lastUpdated.toLocaleTimeString("en-PK", { hour: "2-digit", minute: "2-digit" })}` : "Connecting…"}</small></div>
-        <div className="admin-header-actions"><Link href="/" target="_blank">VIEW STORE</Link><button onClick={() => void logout()}>LOG OUT</button></div>
+        <div className="admin-header-actions"><Link href="/admin/inventory">INVENTORY &amp; PROFIT</Link><Link href="/" target="_blank">VIEW STORE</Link><button onClick={() => void logout()}>LOG OUT</button></div>
       </header>
 
       <section className="admin-content">
         <div className="admin-title-row">
           <div><p className="admin-kicker">SERAAN OPERATIONS</p><h1>Customer orders</h1><p>New orders refresh automatically every 20 seconds.</p></div>
-          <button className="admin-refresh" onClick={() => void loadOrders()} disabled={loading}>{loading ? "REFRESHING…" : "↻ REFRESH NOW"}</button>
+          <button className="admin-refresh" onClick={() => void loadOrders()} disabled={loading}>{loading ? "REFRESHING…" : <><UiIcon name="pulse" /> REFRESH NOW</>}</button>
         </div>
 
         <section className="admin-notification-card">
@@ -378,7 +398,7 @@ export function AdminOrdersPage({ initialOrderNumber = "" }: { initialOrderNumbe
               <button disabled={!notificationStatus?.whatsapp.configured || notificationTest === "whatsapp"} onClick={() => void testOwnerNotification("whatsapp")}>{notificationTest === "whatsapp" ? "SENDING…" : "TEST WHATSAPP"}</button>
             </article>
             <article>
-              <div><span>EMAIL ORDER ALERT</span><strong>{notificationStatus?.email.configured ? `Ready · ${notificationStatus.email.provider === "google-apps-script" ? "Gmail via Apps Script" : "Resend"}` : "Setup required"}</strong><small>{notificationStatus?.email.provider === "google-apps-script" ? "Sends through your Google Apps Script web app." : "Automatic backup when WhatsApp is unavailable."}</small></div>
+              <div><span>EMAIL ORDER ALERT</span><strong>{notificationStatus?.email.configured ? `Ready · ${notificationStatus.email.provider === "google-apps-script" ? "Gmail via Apps Script" : "Resend"}` : "Setup required"}</strong><small>{notificationStatus?.email.provider === "google-apps-script" ? "Primary Gmail owner alert for every saved order." : "Automatic owner email alert."}</small></div>
               <button disabled={!notificationStatus?.email.configured || notificationTest === "email"} onClick={() => void testOwnerNotification("email")}>{notificationTest === "email" ? "SENDING…" : "TEST EMAIL"}</button>
             </article>
             <article>
@@ -400,9 +420,20 @@ export function AdminOrdersPage({ initialOrderNumber = "" }: { initialOrderNumbe
           <article><span>ORDER VALUE</span><strong>{money(stats.orderValue)}</strong><small>Non-cancelled orders shown</small></article>
         </div>
 
+
+        <section className="admin-insight-card">
+          <div className="admin-insight-heading"><div><p className="admin-kicker">BUSINESS SNAPSHOT</p><h2>See what is selling at a glance.</h2></div><small>Based on the latest {orders.length} order{orders.length === 1 ? "" : "s"} loaded</small></div>
+          <div className="admin-insight-grid">
+            <article><span>DELIVERED REVENUE</span><strong>{money(stats.deliveredRevenue)}</strong><small>Completed order value</small></article>
+            <article><span>AVERAGE ORDER</span><strong>{money(stats.averageOrder)}</strong><small>Non-cancelled orders</small></article>
+            <article><span>TOP PERFUME</span><strong>{stats.topProductName}</strong><small>{stats.topProductUnits} unit{stats.topProductUnits === 1 ? "" : "s"} ordered</small></article>
+            <article><span>CANCELLATION RATE</span><strong>{stats.cancellationRate}%</strong><small>Across loaded orders</small></article>
+          </div>
+        </section>
+
         <section className="admin-orders-card">
           <div className="admin-toolbar">
-            <label className="admin-search"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search order, customer, phone, city or perfume…" /></label>
+            <label className="admin-search"><UiIcon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search order, customer, phone, city or perfume…" /></label>
             <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as "all" | OrderStatus)}>
               <option value="all">All statuses</option>
               {statusFlow.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
@@ -453,7 +484,7 @@ export function AdminOrdersPage({ initialOrderNumber = "" }: { initialOrderNumbe
             <section className="admin-drawer-section"><h3>Customer</h3><strong>{selected.customerName}</strong><a href={`tel:${selected.phone}`}>{selected.phone}</a>{selected.email && <a href={`mailto:${selected.email}`}>{selected.email}</a>}<div className="admin-contact-actions"><a href={`tel:${selected.phone}`}>CALL CUSTOMER</a><a target="_blank" rel="noreferrer" href={`https://wa.me/${whatsappPhone(selected.phone)}?text=${encodeURIComponent(`Assalam-o-Alaikum ${selected.customerName}, this is Seraan Collection regarding order ${selected.orderNumber}.`)}`}>WHATSAPP</a></div></section>
             <section className="admin-drawer-section"><h3>Delivery address</h3><address>{selected.addressLine1}{selected.addressLine2 && <><br />{selected.addressLine2}</>}<br />{selected.city}, {selected.province}{selected.postalCode && <> {selected.postalCode}</>}</address></section>
             {selected.orderNote && <section className="admin-drawer-section"><h3>Order note</h3><p>{selected.orderNote}</p></section>}
-            <section className="admin-drawer-section admin-system-info"><h3>Order system</h3><div><span>Website order stored</span><strong>✓ Yes</strong></div><div><span>WhatsApp owner notification</span><strong>{selected.whatsappNotified ? "✓ Sent" : "Not sent / not configured"}</strong></div><div><span>Direct order link</span><Link href={`/admin/orders/${encodeURIComponent(selected.orderNumber)}`}>OPEN DIRECT PAGE</Link></div><div><span>Last status change</span><strong>{dateTime(selected.statusUpdatedAt || selected.createdAt)}</strong></div></section>
+            <section className="admin-drawer-section admin-system-info"><h3>Order system</h3><div><span>Website order stored</span><strong>✓ Yes</strong></div><div><span>Customer confirmation email</span><strong>{selected.customerEmailNotified ? "✓ Sent" : selected.email ? "Not sent / Apps Script v2 required" : "No customer email"}</strong></div><div><span>WhatsApp owner notification</span><strong>{selected.whatsappNotified ? "✓ Sent" : "Not sent / not configured"}</strong></div><div><span>Direct order link</span><Link href={`/admin/orders/${encodeURIComponent(selected.orderNumber)}`}>OPEN DIRECT PAGE</Link></div><div><span>Last status change</span><strong>{dateTime(selected.statusUpdatedAt || selected.createdAt)}</strong></div></section>
           </aside>
         </div>
       )}

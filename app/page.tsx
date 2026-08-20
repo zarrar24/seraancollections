@@ -1,6 +1,9 @@
 "use client";
 
 import Image from "next/image";
+import LuxuryIntro from "./LuxuryIntro";
+import ScentFinder from "./ScentFinder";
+import UiIcon from "./UiIcon";
 import { money, products, type Category, type Product } from "@/lib/catalog";
 import {
   type CSSProperties,
@@ -46,6 +49,8 @@ type CustomerReview = {
   createdAt?: string;
 };
 
+type InventoryPublic = { product: string; sizeMl: 40 | 50; tracked: boolean; stock: number | null; lowStockThreshold: number };
+
 type ReviewSummary = {
   count: number;
   average: number;
@@ -78,32 +83,8 @@ async function compressReviewImage(file: File): Promise<string> {
   }
 }
 
-const customerNotes: CustomerReview[] = [
-  {
-    id: "featured-areeba",
-    product: "Bloom",
-    rating: 5,
-    content: "The fragrance feels refined, lasts beautifully and the packaging makes the whole experience feel special.",
-    name: "Areeba K.",
-    city: "Islamabad",
-  },
-  {
-    id: "featured-hassan",
-    product: "Atish",
-    rating: 5,
-    content: "Ordering through WhatsApp was simple, the response was quick and the scent arrived carefully packed.",
-    name: "Hassan R.",
-    city: "Rawalpindi",
-  },
-  {
-    id: "featured-maha",
-    product: "Jannat",
-    rating: 5,
-    content: "A graceful everyday fragrance—balanced, memorable and never overpowering. I would happily order again.",
-    name: "Maha S.",
-    city: "Lahore",
-  },
-];
+const customerNotes: CustomerReview[] = [];
+
 
 const policies: Record<PolicyKey, PolicyDocument> = {
   terms: {
@@ -208,7 +189,7 @@ const policies: Record<PolicyKey, PolicyDocument> = {
         heading: "Processing and estimated delivery",
         bullets: [
           "Confirmed orders are normally prepared within 1–2 business days, excluding public holidays.",
-          "Estimated delivery is usually 3–7 business days after dispatch. Remote areas may take longer.",
+          "Estimated delivery is usually 2–4 working days after dispatch. Remote areas may take longer.",
           "Delivery dates are estimates rather than guarantees and may be affected by weather, holidays, courier disruption, security conditions or other events outside our control.",
         ],
       },
@@ -354,12 +335,15 @@ export default function Home() {
   const [reviewSummary, setReviewSummary] = useState<ReviewSummary>(emptyReviewSummary);
   const [liveReviews, setLiveReviews] = useState<CustomerReview[]>([]);
   const [showAllReviews, setShowAllReviews] = useState(false);
+  const [reviewProductFilter, setReviewProductFilter] = useState("All");
+  const [reviewRatingFilter, setReviewRatingFilter] = useState(0);
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [reviewLoading, setReviewLoading] = useState(true);
   const [reviewLoadError, setReviewLoadError] = useState("");
   const [reviewError, setReviewError] = useState("");
   const [reviewSuccess, setReviewSuccess] = useState("");
   const [headerScrolled, setHeaderScrolled] = useState(false);
+  const [inventory, setInventory] = useState<InventoryPublic[]>([]);
   const heroVisualRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -383,9 +367,12 @@ export default function Home() {
 
   const displayedProducts = showAllProducts ? visibleProducts : visibleProducts.slice(0, 4);
   const displayedReviews = liveReviews.length ? liveReviews : customerNotes;
-  const visibleReviews = showAllReviews ? displayedReviews : displayedReviews.slice(0, 10);
+  const filteredReviews = displayedReviews.filter((review) => (reviewProductFilter === "All" || review.product === reviewProductFilter) && (!reviewRatingFilter || review.rating === reviewRatingFilter));
+  const visibleReviews = showAllReviews ? filteredReviews : filteredReviews.slice(0, 10);
   const ratingLabel = reviewSummary.count ? reviewSummary.average.toFixed(2) : "NEW";
   const selectedUnitPrice = active ? (selectedSize === 40 ? active.price40 : active.price50) : 0;
+  const selectedInventory = active ? inventory.find((row) => row.product === active.name && row.sizeMl === selectedSize) : undefined;
+  const selectedOutOfStock = Boolean(selectedInventory?.tracked && Number(selectedInventory.stock || 0) <= 0);
   const cartDetails = useMemo(() => cart.flatMap((item) => {
     const product = products.find((candidate) => candidate.name === item.product);
     if (!product) return [];
@@ -664,6 +651,12 @@ export default function Home() {
     return () => { window.clearInterval(timer); controller.abort(); };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/inventory", { cache: "no-store" }).then((response) => response.json()).then((result: { inventory?: InventoryPublic[] }) => { if (!cancelled && Array.isArray(result.inventory)) setInventory(result.inventory); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
   useEffect(() => () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
     if (policyCloseTimerRef.current) clearTimeout(policyCloseTimerRef.current);
@@ -730,6 +723,8 @@ export default function Home() {
 
   return (
     <main id="top">
+      <LuxuryIntro />
+      <div className="ambient-grain" aria-hidden="true" />
       <div className="announcement">NATIONWIDE STANDARD DELIVERY · RS. 149</div>
 
       <header className={headerScrolled ? "site-header scrolled" : "site-header"}>
@@ -738,6 +733,7 @@ export default function Home() {
         <nav className={menuOpen ? "main-nav open" : "main-nav"} aria-label="Main navigation">
           <a href="#top" onClick={() => setMenuOpen(false)}>HOME</a>
           <a href="#collection" onClick={() => setMenuOpen(false)}>THE COLLECTION</a>
+          <a href="#scent-finder" onClick={() => setMenuOpen(false)}>SCENT FINDER</a>
           <a href="#signature" onClick={() => setMenuOpen(false)}>THE SIGNATURE</a>
           <a href="#story" onClick={() => setMenuOpen(false)}>OUR STORY</a>
           <a href="#promise" onClick={() => setMenuOpen(false)}>THE PROMISE</a>
@@ -806,6 +802,7 @@ export default function Home() {
                 <span className="quick-view">VIEW THE FRAGRANCE</span>
               </button>
               <div className="product-copy"><div><h3>{product.name}</h3><p>EAU DE PARFUM · {product.category.toUpperCase()}</p></div><span>FROM {money(product.price40)}</span></div>
+              <a className="product-profile-link" href={`/perfumes/${product.slug}`}>FULL SCENT PROFILE <UiIcon name="bottle" /></a>
             </article>
           ))}
         </div>
@@ -813,6 +810,10 @@ export default function Home() {
         {visibleProducts.length === 0 && <p className="empty-state" role="status">No fragrance matches your search.</p>}
         {(filter !== "All" || query) && <button type="button" className="line-button reset-button" onClick={() => { setFilter("All"); setQuery(""); setShowAllProducts(false); }}>VIEW THE COMPLETE COLLECTION</button>}
       </section>
+
+      <ScentFinder onSelect={openModal} />
+
+      <section className="scent-marquee" aria-hidden="true"><div><span>FIND YOUR SIGNATURE</span><i>✦</i><span>WEAR THE MEMORY</span><i>✦</i><span>LEAVE A TRAIL</span><i>✦</i><span>FIND YOUR SIGNATURE</span><i>✦</i></div></section>
 
       <section className="composition-section" aria-labelledby="composition-title">
         <div className="composition-title reveal" data-reveal><p className="kicker">THREE LAYERS. ONE SIGNATURE.</p><h2 id="composition-title">The art of<br />presence</h2></div>
@@ -857,10 +858,23 @@ export default function Home() {
           </div>
           <p>Live ratings from Seraan customers. Add up to three photos; buyers can verify a review using their order number.</p>
         </div>
+        <div className="review-insights reveal" data-reveal>
+          <div className="review-breakdown">
+            {[5,4,3,2,1].map((rating) => {
+              const count = Number(reviewSummary.breakdown[String(rating)] || 0);
+              const pct = reviewSummary.count ? Math.round((count / reviewSummary.count) * 100) : 0;
+              return <div key={rating}><span>{rating}★</span><i><b style={{ width: `${pct}%` }} /></i><strong>{pct}%</strong></div>;
+            })}
+          </div>
+          <div className="review-filters">
+            <label><span>FRAGRANCE</span><select value={reviewProductFilter} onChange={(event) => { setReviewProductFilter(event.target.value); setShowAllReviews(false); }}><option>All</option>{products.map((product) => <option key={product.name}>{product.name}</option>)}</select></label>
+            <label><span>RATING</span><select value={reviewRatingFilter} onChange={(event) => { setReviewRatingFilter(Number(event.target.value)); setShowAllReviews(false); }}><option value={0}>All ratings</option>{[5,4,3,2,1].map((rating) => <option key={rating} value={rating}>{rating} stars</option>)}</select></label>
+          </div>
+        </div>
         {reviewSuccess && <p className="review-success" role="status">{reviewSuccess}</p>}
         {reviewLoading && <p className="review-fetch-status" role="status">Loading the latest customer reviews…</p>}
         <div className="review-carousel-shell">
-          <button className="review-arrow left" type="button" aria-label="Previous reviews" onClick={() => reviewsTrackRef.current?.scrollBy({ left: -360, behavior: "smooth" })}>‹</button>
+          <button className="review-nav-control left" type="button" aria-label="Previous reviews" onClick={() => reviewsTrackRef.current?.scrollBy({ left: -360, behavior: "smooth" })}><UiIcon name="diamond" /><span>PREV</span></button>
           <div className="review-carousel" ref={reviewsTrackRef} id="reviews-grid">
             {visibleReviews.map((review) => (
               <article className={`review-photo-card ${review.images?.length ? "has-photo" : ""}`} key={review.id}>
@@ -876,11 +890,12 @@ export default function Home() {
                 </div>
               </article>
             ))}
+            {!visibleReviews.length && <div className="review-filter-empty">No reviews match this filter yet.</div>}
           </div>
-          <button className="review-arrow right" type="button" aria-label="Next reviews" onClick={() => reviewsTrackRef.current?.scrollBy({ left: 360, behavior: "smooth" })}>›</button>
+          <button className="review-nav-control right" type="button" aria-label="Next reviews" onClick={() => reviewsTrackRef.current?.scrollBy({ left: 360, behavior: "smooth" })}><span>NEXT</span><UiIcon name="diamond" /></button>
         </div>
         <div className="review-actions-row">
-          {displayedReviews.length > 10 && <button className="line-button" type="button" onClick={() => setShowAllReviews((current) => !current)}>{showAllReviews ? "SHOW FEWER" : "VIEW ALL REVIEWS"}</button>}
+          {filteredReviews.length > 10 && <button className="line-button" type="button" onClick={() => setShowAllReviews((current) => !current)}>{showAllReviews ? "SHOW FEWER" : "VIEW ALL REVIEWS"}</button>}
           <button className="review-primary-action" type="button" onClick={openReview}><LinkIcon name="pen" /> WRITE A REVIEW + ADD PHOTOS</button>
         </div>
       </section>
@@ -945,13 +960,23 @@ export default function Home() {
               <p>{active.category.toUpperCase()} · EAU DE PARFUM</p>
               <h2 id="modal-title">{active.name}</h2>
               <span id="modal-description">{active.description}</span>
+              <div className="modal-scent-profile">
+                <div className="modal-profile-meta"><span>{active.family}</span><span>{active.longevity}</span><span>{active.projection} projection</span></div>
+                <div className="modal-note-pyramid">
+                  <article><small>TOP</small><strong>{active.topNotes.join(" · ")}</strong></article>
+                  <article><small>HEART</small><strong>{active.heartNotes.join(" · ")}</strong></article>
+                  <article><small>BASE</small><strong>{active.baseNotes.join(" · ")}</strong></article>
+                </div>
+                <div className="modal-wear-guide"><span>BEST FOR</span><strong>{active.bestFor}</strong><small>{active.seasons.join(" · ")} · {active.dayparts.join(" & ")}</small></div>
+                <a className="modal-full-profile" href={`/perfumes/${active.slug}`}>VIEW FULL FRAGRANCE PROFILE <UiIcon name="bottle" /></a>
+              </div>
               <fieldset className="product-options">
                 <legend>SELECT SIZE</legend>
                 <div className="size-options">
                   {([40, 50] as const).map((size) => {
                     const price = size === 40 ? active.price40 : active.price50;
                     const selected = selectedSize === size;
-                    return <button type="button" className={selected ? "size-option selected" : "size-option"} aria-pressed={selected} onClick={() => setSelectedSize(size)} key={size}><span>{size} ML</span><strong>{money(price)}</strong><small>{selected ? "SELECTED" : "CHOOSE"}</small></button>;
+                    return <button type="button" className={selected ? "size-option selected" : "size-option"} aria-pressed={selected} onClick={() => setSelectedSize(size)} key={size}><span>{size} ML</span><strong>{money(price)}</strong><small>{selected ? "SELECTED" : size === 40 ? "RECOMMENDED" : "CHOOSE"}</small></button>;
                   })}
                 </div>
               </fieldset>
@@ -963,10 +988,11 @@ export default function Home() {
                   <button type="button" aria-label="Increase quantity" disabled={quantity === 10} onClick={() => setQuantity((current) => Math.min(10, current + 1))}>+</button>
                 </div>
               </div>
+              {selectedInventory?.tracked && <div className={`modal-stock-note ${selectedOutOfStock ? "out" : Number(selectedInventory.stock || 0) <= selectedInventory.lowStockThreshold ? "low" : ""}`}>{selectedOutOfStock ? "OUT OF STOCK" : Number(selectedInventory.stock || 0) <= selectedInventory.lowStockThreshold ? `LOW STOCK · ${selectedInventory.stock} LEFT` : `IN STOCK · ${selectedInventory.stock} AVAILABLE`}</div>}
               <div className="modal-total"><span>{quantity} × {selectedSize} ML</span><strong>{money(selectedUnitPrice * quantity)}</strong></div>
               <div className="product-purchase-actions">
-                <button className="modal-order-button add-to-bag" type="button" onClick={() => addToCart(active, selectedSize, quantity)}><LinkIcon name="bag" /> ADD TO BAG</button>
-                <button className="modal-buy-now" type="button" onClick={() => buyNow(active, selectedSize, quantity)}>BUY NOW</button>
+                <button className="modal-order-button add-to-bag" type="button" disabled={selectedOutOfStock} onClick={() => addToCart(active, selectedSize, quantity)}><LinkIcon name="bag" /> {selectedOutOfStock ? "OUT OF STOCK" : "ADD TO BAG"}</button>
+                <button className="modal-buy-now" type="button" disabled={selectedOutOfStock} onClick={() => buyNow(active, selectedSize, quantity)}>{selectedOutOfStock ? "UNAVAILABLE" : "BUY NOW"}</button>
               </div>
               <p className="modal-note">Add multiple fragrances to your bag, then complete delivery details at checkout.</p>
             </div>

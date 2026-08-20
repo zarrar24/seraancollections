@@ -2,8 +2,10 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import Script from "next/script";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { money, productByName } from "@/lib/catalog";
+import UiIcon from "../UiIcon";
 
 type CartItem = { product: string; size: 40 | 50; quantity: number };
 
@@ -22,6 +24,8 @@ type CheckoutProfile = {
 type Confirmation = {
   orderNumber: string;
   whatsappNotified: boolean;
+  customerEmailSent: boolean;
+  customerEmail: string;
 };
 
 const emptyProfile: CheckoutProfile = {
@@ -38,6 +42,7 @@ const emptyProfile: CheckoutProfile = {
 
 const provinces = ["Punjab", "Sindh", "Khyber Pakhtunkhwa", "Balochistan", "Islamabad Capital Territory", "Gilgit-Baltistan", "Azad Jammu & Kashmir"];
 const DELIVERY_FEE = 149;
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "";
 
 export default function CheckoutPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -49,6 +54,10 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [turnstileReady, setTurnstileReady] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileRef = useRef<HTMLDivElement>(null);
+  const turnstileWidgetId = useRef<string | null>(null);
 
   useEffect(() => {
     try {
@@ -66,6 +75,20 @@ export default function CheckoutPage() {
     } catch { /* keep defaults */ }
     setLoaded(true);
   }, []);
+
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY || !turnstileReady || !turnstileRef.current || turnstileWidgetId.current) return;
+    const turnstile = (window as typeof window & { turnstile?: { render: (container: HTMLElement, options: Record<string, unknown>) => string } }).turnstile;
+    if (!turnstile) return;
+    turnstileWidgetId.current = turnstile.render(turnstileRef.current, {
+      sitekey: TURNSTILE_SITE_KEY,
+      theme: "light",
+      size: "flexible",
+      callback: (token: string) => setTurnstileToken(token),
+      "expired-callback": () => setTurnstileToken(""),
+      "error-callback": () => setTurnstileToken(""),
+    });
+  }, [turnstileReady]);
 
   const details = useMemo(() => cart.flatMap((item) => {
     const product = productByName.get(item.product);
@@ -92,6 +115,10 @@ export default function CheckoutPage() {
       setError("Please agree to the store policies before placing your order.");
       return;
     }
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setError("Please complete the security check before placing your order.");
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -104,10 +131,11 @@ export default function CheckoutPage() {
           paymentMethod: "cod",
           orderNote,
           website: "",
+          turnstileToken,
         }),
       });
       const responseText = await response.text();
-      let result: { order?: { orderNumber: string; stored?: boolean }; whatsappNotification?: { configured?: boolean; sent?: boolean }; error?: string; warning?: string } = {};
+      let result: { order?: { orderNumber: string; stored?: boolean }; whatsappNotification?: { configured?: boolean; sent?: boolean }; customerEmailNotification?: { configured?: boolean; sent?: boolean }; error?: string; warning?: string } = {};
       if (responseText.trim()) {
         try {
           result = JSON.parse(responseText) as typeof result;
@@ -127,6 +155,8 @@ export default function CheckoutPage() {
       setConfirmation({
         orderNumber,
         whatsappNotified: result.whatsappNotification?.sent === true,
+        customerEmailSent: result.customerEmailNotification?.sent === true,
+        customerEmail: profile.email.trim(),
       });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (caught) {
@@ -149,8 +179,9 @@ export default function CheckoutPage() {
           <p className="kicker">ORDER RECEIVED</p>
           <h1>Thank you.</h1>
           <p>Your order <strong>{confirmation.orderNumber}</strong> has been received and saved successfully. You do not need to confirm it again on WhatsApp.</p>
+          {confirmation.customerEmailSent && confirmation.customerEmail && <p className="checkout-notification-status">✓ Order confirmation sent to <strong>{confirmation.customerEmail}</strong>.</p>}
           {confirmation.whatsappNotified && <p className="checkout-notification-status">✓ Seraan Collection has also received the automatic WhatsApp order notification.</p>}
-          <p className="checkout-thank-you">Thank you for choosing Seraan Collection. We’ll contact you regarding dispatch.</p>
+          <p className="checkout-thank-you">Thank you for choosing Seraan Collection. We’ll contact you regarding dispatch and keep you updated as your order moves forward.</p>
           <Link href="/">CONTINUE SHOPPING</Link>
         </section>
       </main>
@@ -168,6 +199,7 @@ export default function CheckoutPage() {
 
   return (
     <main className="checkout-shell">
+      {TURNSTILE_SITE_KEY && <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" strategy="afterInteractive" onLoad={() => setTurnstileReady(true)} />}
       <header className="checkout-header">
         <Link className="checkout-wordmark" href="/"><span>SERAAN</span><small>COLLECTION</small></Link>
         <div className="checkout-header-meta"><span>PAKISTAN CHECKOUT</span><small>Cash on Delivery</small></div>
@@ -188,7 +220,7 @@ export default function CheckoutPage() {
             </div>
             <div className="checkout-grid two">
               <label><span>PHONE</span><input required inputMode="tel" autoComplete="tel" placeholder="03XX XXXXXXX" value={profile.phone} onChange={(event) => update("phone", event.target.value)} maxLength={24} /></label>
-              <label><span>EMAIL <small>OPTIONAL</small></span><input type="email" autoComplete="email" placeholder="you@example.com" value={profile.email} onChange={(event) => update("email", event.target.value)} maxLength={120} /></label>
+              <label><span>EMAIL <small>RECOMMENDED</small></span><input type="email" autoComplete="email" placeholder="you@example.com" value={profile.email} onChange={(event) => update("email", event.target.value)} maxLength={120} /><small className="checkout-field-hint">Get your order confirmation and status updates by email.</small></label>
             </div>
           </section>
 
@@ -207,7 +239,7 @@ export default function CheckoutPage() {
 
           <section className="checkout-section">
             <div className="checkout-section-title"><span>03</span><div><h2>Delivery method</h2><p>Nationwide delivery through Seraan Collection’s courier partners.</p></div></div>
-            <div className="checkout-choice selected"><span className="choice-dot" /><div><strong>Standard delivery</strong><small>Flat nationwide delivery charge.</small></div><strong>{money(deliveryFee)}</strong></div>
+            <div className="checkout-choice selected"><span className="choice-dot" /><div><strong>Standard delivery</strong><small>Estimated arrival: 2–4 working days after dispatch.</small></div><strong>{money(deliveryFee)}</strong></div>
           </section>
 
           <section className="checkout-section">
@@ -221,6 +253,7 @@ export default function CheckoutPage() {
           </section>
 
           <label className="checkout-policy-check"><input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} required /><span>I agree to the Seraan Collection <Link href="/#policies">store policies</Link> and confirm that the delivery details above are correct.</span></label>
+          {TURNSTILE_SITE_KEY && <div className="checkout-turnstile-wrap"><div ref={turnstileRef} className="checkout-turnstile" /><small>Protected by Cloudflare Turnstile. No CAPTCHA puzzles.</small></div>}
           {error && <p className="checkout-error" role="alert">{error} <a href={supportWhatsappUrl} target="_blank" rel="noreferrer">Contact checkout support.</a></p>}
           <button className="checkout-submit" type="submit" disabled={submitting}>{submitting ? "SUBMITTING ORDER…" : `PLACE ORDER · ${money(total)}`}</button>
           <p className="checkout-submit-note">Your order is saved immediately after submission. No extra WhatsApp confirmation is required.</p>
@@ -241,7 +274,7 @@ export default function CheckoutPage() {
             </div>
             <div className="checkout-totals"><div><span>Subtotal</span><strong>{money(subtotal)}</strong></div><div><span>Delivery</span><strong>{money(deliveryFee)}</strong></div><div className="checkout-total"><span>Total <small>PKR</small></span><strong>{money(total)}</strong></div></div>
             <div className="checkout-assurance"><span>✓</span><p><strong>Protected checkout</strong><small>Prices and totals are verified before your order is saved.</small></p></div>
-            <Link className="checkout-edit-cart" href="/">← RETURN TO BAG</Link>
+            <Link className="checkout-edit-cart" href="/"><UiIcon name="bag" /> RETURN TO BAG</Link>
           </div>
         </aside>
       </div>

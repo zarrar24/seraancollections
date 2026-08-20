@@ -1,0 +1,85 @@
+SERAAN COLLECTION — v34 DEPLOYMENT GUIDE
+=========================================
+
+PART 1 — WEBSITE
+----------------
+1. Upload the CONTENTS of this v33 folder to the existing GitHub repository main branch.
+2. Keep all existing Vercel environment variables:
+     DATABASE_URL
+     ADMIN_PASSWORD
+     ADMIN_SESSION_SECRET (if already set)
+     GOOGLE_ORDER_ALERT_URL
+     GOOGLE_ORDER_ALERT_SECRET
+3. Vercel will build and deploy the new main branch automatically.
+4. Wait until the production deployment is READY.
+5. Open seraancollections.com and hard refresh (Ctrl+F5).
+
+The inventory table is created automatically in Neon on first use. Existing orders and reviews are preserved.
+
+PART 2 — GOOGLE APPS SCRIPT v3
+-------------------------------
+To activate/upgrade customer confirmation + status emails:
+
+1. Open the existing Google Apps Script project "Seraan Order Alerts".
+2. Replace Code.gs with GOOGLE-APPS-SCRIPT-v33.gs.
+3. Save.
+4. Deploy > Manage deployments.
+5. Open the CURRENT WORKING Web app deployment.
+6. Click the pencil/Edit button.
+7. Select New version.
+8. Keep:
+      Execute as: Me
+      Who has access: Anyone
+9. Deploy.
+10. Normally the same /exec URL remains active, so do not change Vercel unless Google gives you a new deployment URL.
+11. Open the /exec URL in a browser. It should return JSON containing:
+      "version":3
+      "customerEmail":true
+      "statusEmail":true
+      "deliveryEstimate":true
+
+Script Properties remain:
+   ORDER_ALERT_SECRET = same value as Vercel GOOGLE_ORDER_ALERT_SECRET
+   ALERT_EMAIL        = owner Gmail address
+
+PART 3 — OPTIONAL CLOUDFLARE TURNSTILE (FREE)
+-----------------------------------------------
+v33 works without Turnstile because rate limits, duplicate detection and honeypot are already active.
+To add Turnstile as an extra layer:
+
+1. In Cloudflare Dashboard create a Turnstile widget for:
+      seraancollections.com
+      www.seraancollections.com
+2. Copy Site Key and Secret Key.
+3. Vercel > Project > Settings > Environment Variables.
+4. Add BOTH:
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY = your Site Key
+      TURNSTILE_SECRET_KEY           = your Secret Key
+5. Apply to Production (and Preview if desired).
+6. Redeploy.
+
+IMPORTANT: Add both keys together. If TURNSTILE_SECRET_KEY is added without the public site key, checkout will reject orders because customers cannot obtain a verification token.
+
+PART 4 — INVENTORY & PROFIT SETUP
+----------------------------------
+1. Log in at /admin/orders.
+2. Click INVENTORY & PROFIT in the top navigation.
+3. For each fragrance/size enter:
+      UNIT COST = your actual bottle cost
+      STOCK     = quantity physically available
+      LOW AT    = when the site/admin should consider stock low
+4. Save each row.
+
+Safe rollout option:
+- Leave STOCK blank initially = inventory is not enforced for that size.
+- Enter UNIT COST first to activate accurate profit calculations.
+- Add stock counts after physically counting bottles.
+
+When tracked:
+- Checkout refuses quantities above available stock.
+- Confirming/processing/shipping/delivering the order commits inventory once.
+- Cancelling the order restores committed stock.
+
+PART 5 — FRAGRANCE PROFILE REVIEW
+----------------------------------
+Before permanent launch, open lib/catalog.ts and compare the editorial Top/Heart/Base note drafts with your actual oil/formulation information. Adjust any factual note that differs. Do not publish inaccurate perfume composition claims.

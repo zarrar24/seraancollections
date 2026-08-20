@@ -32,6 +32,30 @@ type NotifyOwnerInput = {
   adminOrderUrl: string;
 };
 
+type CustomerOrderEmailInput = {
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  phone: string;
+  itemsText: string;
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  city: string;
+  province: string;
+  address: string;
+  paymentMethod: string;
+};
+
+type CustomerStatusEmailInput = {
+  orderNumber: string;
+  customerName: string;
+  customerEmail: string;
+  status: string;
+  itemsText: string;
+  total: number;
+};
+
 const money = (value: number) => `Rs. ${Number(value || 0).toLocaleString("en-PK")}`;
 
 function digits(value: string | undefined) {
@@ -154,8 +178,8 @@ export async function sendWhatsAppOwnerNotification(
   }
 }
 
-export async function sendGoogleAppsScriptOwnerNotification(
-  input: NotifyOwnerInput,
+async function postGoogleAppsScript(
+  payload: Record<string, unknown>,
   fetchImpl: typeof fetch = fetch,
 ): Promise<NotificationDelivery> {
   const url = process.env.GOOGLE_ORDER_ALERT_URL?.trim();
@@ -166,26 +190,14 @@ export async function sendGoogleAppsScriptOwnerNotification(
     const response = await fetchImpl(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        secret,
-        orderNumber: input.orderNumber,
-        customerName: input.customerName,
-        phone: input.phone,
-        city: input.city,
-        address: input.address,
-        items: input.itemsText,
-        subtotal: input.subtotal,
-        delivery: input.deliveryFee,
-        total: input.total,
-        adminOrderUrl: input.adminOrderUrl,
-      }),
+      body: JSON.stringify({ secret, ...payload }),
       redirect: "follow",
       signal: AbortSignal.timeout(10000),
     });
 
     const text = await response.text();
     if (!response.ok) {
-      console.error("Google Apps Script owner notification failed.", response.status, text.slice(0, 500));
+      console.error("Google Apps Script notification failed.", response.status, text.slice(0, 500));
       return { configured: true, sent: false, mode: "email", error: `Google Apps Script returned ${response.status}.` };
     }
 
@@ -193,20 +205,109 @@ export async function sendGoogleAppsScriptOwnerNotification(
       const result = JSON.parse(text) as { ok?: boolean; error?: string };
       if (result.ok !== true) {
         const error = result.error || "Google Apps Script did not confirm delivery.";
-        console.error("Google Apps Script owner notification failed.", error);
+        console.error("Google Apps Script notification failed.", error);
         return { configured: true, sent: false, mode: "email", error };
       }
     } catch {
-      console.error("Google Apps Script owner notification returned an unexpected response.", text.slice(0, 500));
+      console.error("Google Apps Script notification returned an unexpected response.", text.slice(0, 500));
       return { configured: true, sent: false, mode: "email", error: "Google Apps Script returned an unexpected response." };
     }
 
     return { configured: true, sent: true, mode: "email" };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown Google Apps Script error";
-    console.error("Google Apps Script owner notification failed.", message);
+    console.error("Google Apps Script notification failed.", message);
     return { configured: true, sent: false, mode: "email", error: message };
   }
+}
+
+export async function sendGoogleAppsScriptOwnerNotification(
+  input: NotifyOwnerInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<NotificationDelivery> {
+  return postGoogleAppsScript({
+    eventType: "owner-order",
+    orderNumber: input.orderNumber,
+    customerName: input.customerName,
+    phone: input.phone,
+    city: input.city,
+    province: input.province,
+    address: input.address,
+    items: input.itemsText,
+    subtotal: input.subtotal,
+    delivery: input.deliveryFee,
+    total: input.total,
+    paymentMethod: input.paymentMethod,
+    adminOrderUrl: input.adminOrderUrl,
+  }, fetchImpl);
+}
+
+async function googleAppsScriptSupportsCustomerEmail(fetchImpl: typeof fetch = fetch) {
+  const url = process.env.GOOGLE_ORDER_ALERT_URL?.trim();
+  if (!url) return false;
+  try {
+    const separator = url.includes("?") ? "&" : "?";
+    const response = await fetchImpl(`${url}${separator}capabilities=1`, {
+      method: "GET",
+      redirect: "follow",
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return false;
+    const text = await response.text();
+    const result = JSON.parse(text) as { version?: number; customerEmail?: boolean };
+    return result.customerEmail === true || Number(result.version || 0) >= 2;
+  } catch {
+    return false;
+  }
+}
+
+export async function sendCustomerOrderConfirmationEmail(
+  input: CustomerOrderEmailInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<NotificationDelivery> {
+  if (!input.customerEmail) return { configured: false, sent: false };
+  const googleConfigured = Boolean(process.env.GOOGLE_ORDER_ALERT_URL?.trim() && process.env.GOOGLE_ORDER_ALERT_SECRET?.trim());
+  if (!googleConfigured) return { configured: false, sent: false };
+  const supported = await googleAppsScriptSupportsCustomerEmail(fetchImpl);
+  if (!supported) return { configured: false, sent: false, mode: "email", error: "Apps Script v2 customer email support is not deployed yet." };
+
+  return postGoogleAppsScript({
+    eventType: "customer-order",
+    orderNumber: input.orderNumber,
+    customerName: input.customerName,
+    customerEmail: input.customerEmail,
+    phone: input.phone,
+    city: input.city,
+    province: input.province,
+    address: input.address,
+    items: input.itemsText,
+    subtotal: input.subtotal,
+    delivery: input.deliveryFee,
+    total: input.total,
+    paymentMethod: input.paymentMethod,
+  }, fetchImpl);
+}
+
+export async function sendCustomerStatusEmail(
+  input: CustomerStatusEmailInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<NotificationDelivery> {
+  if (!input.customerEmail) return { configured: false, sent: false };
+  const googleConfigured = Boolean(process.env.GOOGLE_ORDER_ALERT_URL?.trim() && process.env.GOOGLE_ORDER_ALERT_SECRET?.trim());
+  if (!googleConfigured) return { configured: false, sent: false };
+  const supported = await googleAppsScriptSupportsCustomerEmail(fetchImpl);
+  if (!supported) return { configured: false, sent: false, mode: "email", error: "Apps Script v2 customer email support is not deployed yet." };
+
+  return postGoogleAppsScript({
+    eventType: "customer-status",
+    orderNumber: input.orderNumber,
+    customerName: input.customerName,
+    customerEmail: input.customerEmail,
+    status: input.status,
+    items: input.itemsText,
+    total: input.total,
+  }, fetchImpl);
 }
 
 async function sendResendOwnerNotification(
@@ -253,11 +354,10 @@ export async function sendEmailOwnerNotification(
 }
 
 export async function notifyOwnerOfNewOrder(input: NotifyOwnerInput) {
-  const whatsapp = await sendWhatsAppOwnerNotification(input);
-  const email = whatsapp.sent
-    ? { configured: getOwnerNotificationStatus().email.configured, sent: false, mode: "email" as const }
-    : await sendEmailOwnerNotification(input);
-
+  const [whatsapp, email] = await Promise.all([
+    sendWhatsAppOwnerNotification(input),
+    sendEmailOwnerNotification(input),
+  ]);
   return { whatsapp, email };
 }
 
@@ -265,11 +365,11 @@ export function buildOwnerNotificationTestInput(adminOrderUrl: string): NotifyOw
   return {
     orderNumber: "SRN-TEST-NOTIFY",
     customerName: "Notification Test",
-    phone: "0300 0000000",
-    itemsText: "• 1 × Atish 40ml — Rs. 2,090",
-    subtotal: 2090,
+    phone: "+923000000000",
+    itemsText: "• 1 × Atish 40ml — Rs. 2,190",
+    subtotal: 2190,
     deliveryFee: 149,
-    total: 2239,
+    total: 2339,
     city: "Islamabad",
     province: "Islamabad Capital Territory",
     address: "Blue Area, Islamabad",

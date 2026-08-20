@@ -139,7 +139,7 @@ export async function POST(request: Request) {
     let verified = false;
     if (orderNumber && orderPhone) {
       try {
-        const matches = await sql`SELECT items FROM orders WHERE UPPER(order_number) = ${orderNumber} AND regexp_replace(phone, '[^0-9]', '', 'g') IN (${orderPhone}, ${orderPhone.replace(/^92/, "0")}) LIMIT 1`;
+        const matches = await sql`SELECT items FROM orders WHERE UPPER(order_number) = ${orderNumber} AND status = 'delivered' AND regexp_replace(phone, '[^0-9]', '', 'g') IN (${orderPhone}, ${orderPhone.replace(/^92/, "0")}) LIMIT 1`;
         const orderItems = matches[0]?.items;
         if (Array.isArray(orderItems)) verified = orderItems.some((item: unknown) => Boolean(item && typeof item === "object" && "product" in item && (item as {product?: unknown}).product === product));
       } catch (verifyError) {

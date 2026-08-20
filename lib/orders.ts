@@ -29,17 +29,22 @@ export async function ensureOrdersSchema() {
           delivery_fee INTEGER NOT NULL DEFAULT 149,
           status VARCHAR(30) NOT NULL DEFAULT 'new',
           whatsapp_notified BOOLEAN NOT NULL DEFAULT FALSE,
+          customer_email_notified BOOLEAN NOT NULL DEFAULT FALSE,
+          inventory_committed BOOLEAN NOT NULL DEFAULT FALSE,
           ip_hash VARCHAR(64),
           created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
           status_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `;
       await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS whatsapp_notified BOOLEAN NOT NULL DEFAULT FALSE`;
+      await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email_notified BOOLEAN NOT NULL DEFAULT FALSE`;
+      await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS inventory_committed BOOLEAN NOT NULL DEFAULT FALSE`;
       await sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS status_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()`;
       await sql`ALTER TABLE orders ALTER COLUMN delivery_fee SET DEFAULT 149`;
       await sql`CREATE INDEX IF NOT EXISTS orders_created_idx ON orders (created_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS orders_status_created_idx ON orders (status, created_at DESC)`;
       await sql`CREATE INDEX IF NOT EXISTS orders_ip_created_idx ON orders (ip_hash, created_at DESC)`;
+      await sql`CREATE INDEX IF NOT EXISTS orders_phone_created_idx ON orders (phone, created_at DESC)`;
     })().catch((error) => {
       schemaReady = null;
       throw error;

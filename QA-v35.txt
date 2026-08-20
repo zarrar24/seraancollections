@@ -1,0 +1,42 @@
+SERAAN COLLECTION v35 QA REPORT
+================================
+
+Purpose
+-------
+Correct the v34 icon pass so no arrow-shaped interface icon remains.
+
+Icon checks
+-----------
+PASS - FULL SCENT PROFILE uses a perfume-bottle icon.
+PASS - VIEW FULL FRAGRANCE PROFILE uses a perfume-bottle icon.
+PASS - Scent Finder answer actions use a sparkle icon.
+PASS - Previous Question uses a jewel/diamond icon.
+PASS - Review navigation uses jewel/diamond icons with PREV/NEXT labels.
+PASS - Checkout RETURN TO BAG uses a shopping-bag icon.
+PASS - Admin refresh uses a pulse/status icon instead of a circular arrow.
+PASS - Raw directional arrow glyph scan: 0 hits.
+PASS - UiIcon directional arrow/chevron definitions: 0.
+
+Typography
+----------
+PASS - Editorial display stack uses Iowan Old Style/Baskerville/Palatino/Georgia fallbacks.
+PASS - UI/body stack uses Avenir Next/Segoe UI Variable/Segoe UI/Aptos fallbacks.
+PASS - No external font download dependency added.
+
+Regression checks
+-----------------
+PASS - 29 TS/TSX files parsed with 0 syntax diagnostics.
+PASS - CSS brace balance: 1136 opening / 1136 closing.
+PASS - lib/catalog.ts unchanged from v34.
+PASS - lib/db.ts unchanged from v34.
+PASS - lib/orders.ts unchanged from v34.
+PASS - lib/inventory.ts unchanged from v34.
+PASS - app/api/orders/route.ts unchanged from v34.
+PASS - app/api/reviews/route.ts unchanged from v34.
+PASS - 12/12 perfume image assets present.
+PASS - Rs. 149 delivery logic retained.
+
+Full Next.js production build
+------------------------------
+NOT RUN - npm dependency installation timed out in this sandbox and Next.js was not available locally.
+No build success is claimed. Vercel will perform the authoritative production build after upload/deploy.
