@@ -126,6 +126,7 @@ export async function POST(request: Request) {
       total,
       city,
       province,
+      address: [address1, address2].filter(Boolean).join(", "),
       paymentMethod: "cod",
       adminOrderUrl,
     });

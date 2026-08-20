@@ -1,0 +1,28 @@
+SERAAN COLLECTION v31 — QA SUMMARY
+Date: 20 Aug 2026
+
+Purpose
+- Add Google Apps Script / Gmail automatic owner order alerts to the existing v30 order workflow.
+
+Verified
+1. TypeScript notification module compiles with TypeScript 5.8.3 (Node env shim used only for isolated compile because npm install timed out in sandbox).
+2. GOOGLE_ORDER_ALERT_URL + GOOGLE_ORDER_ALERT_SECRET are detected as configured email alerts.
+3. Mocked Apps Script POST test passed.
+4. Payload includes secret, order number, customer, phone, city, address, items, subtotal, Rs.149 delivery, total and admin-order URL.
+5. Google Apps Script success JSON {ok:true} is recognized as delivered.
+6. Existing WhatsApp flow remains first priority if it is ever configured; Google email is used when WhatsApp is unavailable/unsent.
+7. Existing Resend fallback remains available only when Google Apps Script is not configured.
+8. Admin Order Desk now shows Gmail via Apps Script and TEST EMAIL uses the same production notification path.
+
+Not modified
+- Product catalog/prices
+- Checkout validation
+- Neon order storage
+- Rs.149 delivery fee
+- Review system
+- Admin authentication
+
+Production verification still required after deployment
+- Vercel must have GOOGLE_ORDER_ALERT_URL and GOOGLE_ORDER_ALERT_SECRET in Production.
+- Redeploy after environment-variable changes.
+- Use /admin/orders -> TEST EMAIL, then place one real test order.

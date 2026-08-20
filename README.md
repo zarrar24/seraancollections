@@ -100,3 +100,8 @@ After adding or changing Vercel environment variables, redeploy the project.
 - star filtering,
 - Neon persistence,
 - verified-purchase matching against order number + checkout phone.
+
+
+## v31 — Google Apps Script Gmail order alerts
+
+Set `GOOGLE_ORDER_ALERT_URL` and `GOOGLE_ORDER_ALERT_SECRET` in Vercel. When WhatsApp is not configured/sent, new orders are POSTed to the Google Apps Script Web App and your script sends the owner email. The admin Order Desk detects this configuration and its TEST EMAIL button uses the same production path.

@@ -1,0 +1,23 @@
+SERAAN COLLECTION — v31 GOOGLE APPS SCRIPT ORDER EMAILS
+
+Required existing variables:
+- POSTGRES_URL (or DATABASE_URL)
+- ADMIN_PASSWORD
+- ADMIN_SESSION_SECRET
+
+Google Apps Script order-email variables:
+- GOOGLE_ORDER_ALERT_URL = deployed Apps Script Web App URL ending in /exec
+- GOOGLE_ORDER_ALERT_SECRET = exact same value as Apps Script ORDER_ALERT_SECRET
+
+Recommended Vercel scope:
+- Production and Preview
+- Sensitive ON
+
+After adding/changing environment variables, redeploy Production.
+
+The notification chain is:
+1. WhatsApp, if configured and successfully sent
+2. Google Apps Script Gmail email, if configured
+3. Resend fallback, only if Google Apps Script is not configured
+
+Use /admin/orders -> TEST EMAIL before placing a real order.

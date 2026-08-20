@@ -29,7 +29,7 @@ type AdminOrder = {
 type SessionState = "checking" | "setup" | "login" | "ready";
 type NotificationStatus = {
   whatsapp: { configured: boolean; mode: "template" | "text" | "not-configured"; recipientConfigured: boolean };
-  email: { configured: boolean };
+  email: { configured: boolean; provider: "google-apps-script" | "resend" | "not-configured" };
 };
 
 const statusLabels: Record<OrderStatus, string> = {
@@ -378,7 +378,7 @@ export function AdminOrdersPage({ initialOrderNumber = "" }: { initialOrderNumbe
               <button disabled={!notificationStatus?.whatsapp.configured || notificationTest === "whatsapp"} onClick={() => void testOwnerNotification("whatsapp")}>{notificationTest === "whatsapp" ? "SENDING…" : "TEST WHATSAPP"}</button>
             </article>
             <article>
-              <div><span>EMAIL BACKUP</span><strong>{notificationStatus?.email.configured ? "Ready if WhatsApp fails" : "Optional"}</strong><small>Uses Resend only when configured in Vercel.</small></div>
+              <div><span>EMAIL ORDER ALERT</span><strong>{notificationStatus?.email.configured ? `Ready · ${notificationStatus.email.provider === "google-apps-script" ? "Gmail via Apps Script" : "Resend"}` : "Setup required"}</strong><small>{notificationStatus?.email.provider === "google-apps-script" ? "Sends through your Google Apps Script web app." : "Automatic backup when WhatsApp is unavailable."}</small></div>
               <button disabled={!notificationStatus?.email.configured || notificationTest === "email"} onClick={() => void testOwnerNotification("email")}>{notificationTest === "email" ? "SENDING…" : "TEST EMAIL"}</button>
             </article>
             <article>
@@ -386,7 +386,7 @@ export function AdminOrdersPage({ initialOrderNumber = "" }: { initialOrderNumbe
               <button disabled={desktopPermission === "granted" || desktopPermission === "denied" || desktopPermission === "unsupported"} onClick={() => void enableDesktopAlerts()}>{desktopPermission === "granted" ? "ENABLED" : "ENABLE"}</button>
             </article>
           </div>
-          {!notificationStatus?.whatsapp.configured && <p className="admin-notification-setup">For automatic WhatsApp alerts, add <strong>WHATSAPP_ACCESS_TOKEN</strong>, <strong>WHATSAPP_PHONE_NUMBER_ID</strong> and <strong>WHATSAPP_ORDER_RECIPIENT</strong> in this Vercel project, then redeploy. A WhatsApp template is recommended for reliable business-initiated alerts.</p>}
+          {!notificationStatus?.email.configured && <p className="admin-notification-setup">For automatic Gmail order alerts, add <strong>GOOGLE_ORDER_ALERT_URL</strong> and <strong>GOOGLE_ORDER_ALERT_SECRET</strong> in this Vercel project, then redeploy.</p>}
           {notificationMessage && <p className="admin-notification-message">{notificationMessage}</p>}
         </section>
 

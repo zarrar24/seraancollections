@@ -13,6 +13,7 @@ export type OwnerNotificationStatus = {
   };
   email: {
     configured: boolean;
+    provider: "google-apps-script" | "resend" | "not-configured";
   };
 };
 
@@ -26,6 +27,7 @@ type NotifyOwnerInput = {
   total: number;
   city: string;
   province: string;
+  address: string;
   paymentMethod: string;
   adminOrderUrl: string;
 };
@@ -49,13 +51,21 @@ export function getOwnerNotificationStatus(): OwnerNotificationStatus {
       mode: whatsappConfigured ? (template ? "template" : "text") : "not-configured",
       recipientConfigured: Boolean(recipient),
     },
-    email: {
-      configured: Boolean(
+    email: (() => {
+      const googleConfigured = Boolean(
+        process.env.GOOGLE_ORDER_ALERT_URL?.trim() &&
+        process.env.GOOGLE_ORDER_ALERT_SECRET?.trim(),
+      );
+      const resendConfigured = Boolean(
         process.env.RESEND_API_KEY?.trim() &&
         process.env.ORDER_ALERT_EMAIL?.trim() &&
         process.env.ORDER_ALERT_FROM?.trim(),
-      ),
-    },
+      );
+      return {
+        configured: googleConfigured || resendConfigured,
+        provider: googleConfigured ? "google-apps-script" : resendConfigured ? "resend" : "not-configured",
+      };
+    })(),
   };
 }
 
@@ -73,6 +83,7 @@ function buildPlainTextMessage(input: NotifyOwnerInput) {
     `Total: ${money(input.total)}`,
     `Payment: ${input.paymentMethod === "cod" ? "Cash on Delivery" : input.paymentMethod}`,
     `Location: ${input.city}, ${input.province}`,
+    `Address: ${input.address}`,
     "",
     `VIEW ORDER: ${input.adminOrderUrl}`,
   ].join("\n");
@@ -143,7 +154,62 @@ export async function sendWhatsAppOwnerNotification(
   }
 }
 
-export async function sendEmailOwnerNotification(
+export async function sendGoogleAppsScriptOwnerNotification(
+  input: NotifyOwnerInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<NotificationDelivery> {
+  const url = process.env.GOOGLE_ORDER_ALERT_URL?.trim();
+  const secret = process.env.GOOGLE_ORDER_ALERT_SECRET?.trim();
+  if (!url || !secret) return { configured: false, sent: false };
+
+  try {
+    const response = await fetchImpl(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        secret,
+        orderNumber: input.orderNumber,
+        customerName: input.customerName,
+        phone: input.phone,
+        city: input.city,
+        address: input.address,
+        items: input.itemsText,
+        subtotal: input.subtotal,
+        delivery: input.deliveryFee,
+        total: input.total,
+        adminOrderUrl: input.adminOrderUrl,
+      }),
+      redirect: "follow",
+      signal: AbortSignal.timeout(10000),
+    });
+
+    const text = await response.text();
+    if (!response.ok) {
+      console.error("Google Apps Script owner notification failed.", response.status, text.slice(0, 500));
+      return { configured: true, sent: false, mode: "email", error: `Google Apps Script returned ${response.status}.` };
+    }
+
+    try {
+      const result = JSON.parse(text) as { ok?: boolean; error?: string };
+      if (result.ok !== true) {
+        const error = result.error || "Google Apps Script did not confirm delivery.";
+        console.error("Google Apps Script owner notification failed.", error);
+        return { configured: true, sent: false, mode: "email", error };
+      }
+    } catch {
+      console.error("Google Apps Script owner notification returned an unexpected response.", text.slice(0, 500));
+      return { configured: true, sent: false, mode: "email", error: "Google Apps Script returned an unexpected response." };
+    }
+
+    return { configured: true, sent: true, mode: "email" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown Google Apps Script error";
+    console.error("Google Apps Script owner notification failed.", message);
+    return { configured: true, sent: false, mode: "email", error: message };
+  }
+}
+
+async function sendResendOwnerNotification(
   input: NotifyOwnerInput,
   fetchImpl: typeof fetch = fetch,
 ): Promise<NotificationDelivery> {
@@ -177,6 +243,15 @@ export async function sendEmailOwnerNotification(
   }
 }
 
+export async function sendEmailOwnerNotification(
+  input: NotifyOwnerInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<NotificationDelivery> {
+  const google = await sendGoogleAppsScriptOwnerNotification(input, fetchImpl);
+  if (google.configured) return google;
+  return sendResendOwnerNotification(input, fetchImpl);
+}
+
 export async function notifyOwnerOfNewOrder(input: NotifyOwnerInput) {
   const whatsapp = await sendWhatsAppOwnerNotification(input);
   const email = whatsapp.sent
@@ -197,6 +272,7 @@ export function buildOwnerNotificationTestInput(adminOrderUrl: string): NotifyOw
     total: 2239,
     city: "Islamabad",
     province: "Islamabad Capital Territory",
+    address: "Blue Area, Islamabad",
     paymentMethod: "cod",
     adminOrderUrl,
   };
